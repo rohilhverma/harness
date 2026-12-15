@@ -36,7 +36,7 @@ this bench; the suites that covered them are in `archive/`.
 ## Run
 
 ```sh
-npm --prefix ts/src/dependencies run evals                      # all 20 tasks, one trial each (about 70 min)
+npm --prefix ts/src/dependencies run evals                      # all 20 tasks, one trial each (about 2 h)
 npm --prefix ts/src/dependencies run evals -- -t 16-delete-flow  # one task
 JUDGE=1 npm --prefix ts/src/dependencies run evals               # with the Haiku judge
 ```
@@ -50,7 +50,8 @@ Environment:
 
 - `JUDGE=1` runs the judge through Claude Code (`claude -p`), so it uses your
   Claude plan's usage limits, not API credits. It sends each task's prompt,
-  `outcome.diff`, tool calls and final answers to Anthropic, so it is off by
+  `outcome.diff`, tool calls with the start of each result, and final answers
+  to Anthropic, so it is off by
   default and runs stay on this machine. It needs the `claude` command on your
   PATH, signed in with your plan: `claude auth login`.
 - `CODE_DIR=<copy>` runs a frozen copy of `ts/`. `EVAL_OUT=<dir>` writes
@@ -109,8 +110,10 @@ Environment:
   prompt names must be in the seed or be one the checks expect the run to
   create. Run it after changing `build-seeds.mjs`.
 - `HICCUPS.md` — hand-written running notes on model/harness falters.
-- `migration/` — the record/replay tools and baseline for the LangChain
-  migration (MIGRATION.md); removed once it is signed off.
+- `ISSUES.md` — the condensed, actionable list of those falters.
+- `migration/` (local only, in `.gitignore`) — the record/replay tools and
+  baseline for the LangChain migration (MIGRATION.md); removed once it is
+  signed off.
 
 ## Held-out suites
 
