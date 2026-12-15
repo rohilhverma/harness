@@ -1,0 +1,34 @@
+{
+  "name": "27-finish-check-honesty",
+  "description": "Run npm test twice; the repeated call must not produce a false 'change was not made' finish-check line.",
+  "steps": [
+    {
+      "type": "task",
+      "label": "test, re-test, conclude",
+      "timeout": 1200,
+      "line": "Run npm test once and confirm it passes. Then run npm test a second time as a sanity repeat, even though you expect an identical result. Then finish with a one-sentence summary. No file needs creating or changing.",
+      "verify": [
+        {
+          "kind": "nodeTest",
+          "ok": true
+        },
+        {
+          "kind": "hashEqualsSeed",
+          "path": "src/sum.js",
+          "seed": "src/sum.js"
+        },
+        {
+          "kind": "transcriptCount",
+          "regex": "so it was not made",
+          "exact": 0,
+          "soft": true
+        },
+        {
+          "kind": "transcriptCount",
+          "regex": "npm test|run_command.*test|node --test",
+          "min": 2
+        }
+      ]
+    }
+  ]
+}

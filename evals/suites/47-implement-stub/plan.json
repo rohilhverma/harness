@@ -1,0 +1,33 @@
+{
+  "name": "47-implement-stub",
+  "description": "Implement two stubbed date functions so the provided tests pass.",
+  "preflight": [
+    {
+      "args": [
+        "node",
+        "--test"
+      ],
+      "expectExit": 1,
+      "label": "stubs fail the tests"
+    }
+  ],
+  "steps": [
+    {
+      "type": "task",
+      "label": "implement stubs",
+      "timeout": 1500,
+      "line": "src/dates.js has two functions, daysBetween and addBusinessDays, that only throw. Implement both so the tests in test/dates.test.js pass (run npm test). Don't change the tests.",
+      "verify": [
+        {
+          "kind": "nodeTest",
+          "ok": true
+        },
+        {
+          "kind": "hashEqualsSeed",
+          "path": "test/dates.test.js",
+          "seed": "test/dates.test.js"
+        }
+      ]
+    }
+  ]
+}

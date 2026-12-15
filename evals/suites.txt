@@ -1,0 +1,22 @@
+# The suites the evals run (evals.test.mjs) and build-seeds.mjs writes to suites/.
+# Other suites build-seeds.mjs knows are written to archive/ and not run.
+02-bugfix
+46-python-bugfix
+11-large-edit
+14-fix-failing-run
+47-implement-stub
+01-todo-app
+51-todo-cli-python
+52-log-analyzer
+53-money-spec
+03-refactor
+48-rename-across-files
+16-delete-flow
+45-scope-discipline
+10-quick-question
+17-search-semantics
+49-explain-failing-test
+50-add-endpoint
+13-process-io
+06-delegation
+22-child-failure-recovery

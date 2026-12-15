@@ -1,0 +1,55 @@
+{
+  "name": "18-resume-session",
+  "description": "Create content, exit the harness, resume the saved conversation in a new process, continue.",
+  "steps": [
+    {
+      "type": "task",
+      "label": "first process: create list",
+      "timeout": 900,
+      "line": "Create dishes.md with exactly these three lines, in order: ramen, pierogi, tabbouleh. Read it back to confirm.",
+      "verify": [
+        {
+          "kind": "fileSequence",
+          "path": "dishes.md",
+          "needles": [
+            "ramen",
+            "pierogi",
+            "tabbouleh"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "exit",
+      "label": "close harness"
+    },
+    {
+      "type": "resume",
+      "label": "resume saved conversation",
+      "conversation": "captured",
+      "verify": [
+        {
+          "kind": "resumedConversation"
+        }
+      ]
+    },
+    {
+      "type": "task",
+      "label": "second process: extend list",
+      "timeout": 900,
+      "line": "dish list update: edit dishes.md so it has a fourth line, guacamole, after tabbouleh, keeping the first three lines exactly. Read it back to confirm.",
+      "verify": [
+        {
+          "kind": "fileSequence",
+          "path": "dishes.md",
+          "needles": [
+            "ramen",
+            "pierogi",
+            "tabbouleh",
+            "guacamole"
+          ]
+        }
+      ]
+    }
+  ]
+}

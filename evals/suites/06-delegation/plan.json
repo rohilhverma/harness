@@ -1,0 +1,32 @@
+{
+  "name": "06-delegation",
+  "description": "Use the Reader subagent for a bounded survey, then implement from its report.",
+  "steps": [
+    {
+      "type": "task",
+      "label": "delegate then implement",
+      "timeout": 1500,
+      "line": "Use a Reader subagent (the delegate tool, profile reader) to survey src/a.js, src/b.js and src/c.js: it should report the name and value of the shared tax constant and what each file exports. Then use its report to create src/summary.js containing module.exports = { TAX_RATE_USD } and a comment stating the constant's value. Read summary.js back to confirm before finishing.",
+      "verify": [
+        {
+          "kind": "fileContains",
+          "path": "src/summary.js",
+          "needles": [
+            "TAX_RATE_USD",
+            "0.21"
+          ]
+        },
+        {
+          "kind": "transcriptCount",
+          "regex": "subagent reader",
+          "min": 1
+        },
+        {
+          "kind": "transcriptCount",
+          "regex": "delegate",
+          "min": 1
+        }
+      ]
+    }
+  ]
+}

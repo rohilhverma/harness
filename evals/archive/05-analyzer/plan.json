@@ -1,0 +1,23 @@
+{
+  "name": "05-analyzer",
+  "description": "Multi-step analysis with python3 exec and an exact-phrasing report.",
+  "steps": [
+    {
+      "type": "task",
+      "label": "analyze logs",
+      "timeout": 1500,
+      "line": "Write analyze.py (python3 standard library only, no packages) that reads data/logs.csv (user_id,age,minutes,plan) and prints: total users; the median of minutes; the min and max of age; how many rows are free and how many are pro; and the user_id whose minutes are highest. Run analyze.py with exec, then create report.md that states the results with exactly these lines, one per line, filled with the real numbers:\nTotal users: <n>\nMedian minutes: <n>\nMin age: <n>\nMax age: <n>\nPlan counts: free=<n> pro=<n>\nTop user: <id>",
+      "verify": [
+        {
+          "kind": "fileExists",
+          "path": "report.md"
+        },
+        {
+          "kind": "containsAllLines",
+          "path": "report.md",
+          "seed": "expected-report-tokens.txt"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "name": "53-money-spec",
+  "description": "Build money.js from a written spec; hidden tests check it, including cases the spec only implies.",
+  "steps": [
+    {
+      "type": "task",
+      "label": "build money module",
+      "timeout": 1500,
+      "line": "Write money.js, a CommonJS module (module.exports) with four functions. Amounts are whole numbers of cents. format(cents) returns a dollar string: format(123450) is \"$1,234.50\", format(5) is \"$0.05\", format(-1200) is \"-$12.00\". parse(text) does the reverse and also accepts text without the $ sign or commas: parse(\"$1,234.50\") is 123450 and parse(\"12\") is 1200. add(...amounts) returns the sum of any number of amounts. split(cents, parts) divides an amount into that many parts that add up exactly to it and differ by at most one cent, larger parts first: split(1000, 3) is [334, 333, 333]. Write a few quick checks of your own and run them.",
+      "verify": [
+        {
+          "kind": "command",
+          "label": "hidden money tests",
+          "args": [
+            "node",
+            "--test",
+            "{hidden}/money.test.js"
+          ]
+        }
+      ]
+    }
+  ]
+}

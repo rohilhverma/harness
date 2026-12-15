@@ -26,7 +26,9 @@ export class SidecarProvider implements ModelProvider<ChildProcessWithoutNullStr
 
   constructor(
     private readonly modelPath: string,
-    private readonly executable = process.env.SIDECAR_EXECUTABLE ?? resolve("c/build/harness-sidecar"),
+    // The repository's build, found from this file, so the harness runs from any folder.
+    private readonly executable = process.env.SIDECAR_EXECUTABLE ??
+      resolve(__dirname, "../../../notes/c/build-release/harness-sidecar"),
     private readonly timeoutMs = 300_000,
     private diagnostics: (text: string) => void = (text) => { process.stderr.write(text); },
   ) {}
@@ -172,12 +174,12 @@ export class SidecarProvider implements ModelProvider<ChildProcessWithoutNullStr
       ...(request.sequence === undefined ? {} : { sequence: request.sequence }),
       ...(request.tools?.length ? qwenGrammar(request.tools) : {}),
     });
-    const { text, completion_reason, prompt_tokens, generated_tokens, evaluated_tokens } = result;
+    const { text, completion_reason, prompt_tokens, reused_tokens, prefilled_tokens, generated_tokens, evaluated_tokens } = result;
     if (typeof text !== "string" || (completion_reason !== "eog" && completion_reason !== "length") ||
         ![prompt_tokens, generated_tokens, evaluated_tokens].every((value) => Number.isInteger(value) && Number(value) > 0)) {
       throw this.fail(new Error("Invalid sidecar generation result."));
     }
-    this.log(`[sidecar-provider] result prompt=${prompt_tokens} generated=${generated_tokens} evaluated=${evaluated_tokens} reason=${completion_reason}\n`);
+    this.log(`[sidecar-provider] result prompt=${prompt_tokens} reused=${reused_tokens} prefilled=${prefilled_tokens} generated=${generated_tokens} evaluated=${evaluated_tokens} reason=${completion_reason}\n`);
     const usage = { promptTokens: Number(prompt_tokens), generatedTokens: Number(generated_tokens) };
     // An unusable reply keeps its raw text, and `error` tells the model what to fix.
     if (completion_reason === "length") {

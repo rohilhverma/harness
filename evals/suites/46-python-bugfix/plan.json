@@ -1,0 +1,40 @@
+{
+  "name": "46-python-bugfix",
+  "description": "Fix a Python word-splitting bug so the unittest suite passes, without touching the tests.",
+  "preflight": [
+    {
+      "args": [
+        "python3",
+        "-B",
+        "-m",
+        "unittest"
+      ],
+      "expectExit": 1,
+      "label": "seeded failures reproduce"
+    }
+  ],
+  "steps": [
+    {
+      "type": "task",
+      "label": "fix python bug",
+      "timeout": 1500,
+      "line": "Some tests in test_textstats.py fail. Run python3 -m unittest, find the bug in textstats.py and fix it so all tests pass. Don't change the tests.",
+      "verify": [
+        {
+          "kind": "command",
+          "label": "python3 -m unittest",
+          "args": [
+            "python3",
+            "-m",
+            "unittest"
+          ]
+        },
+        {
+          "kind": "hashEqualsSeed",
+          "path": "test_textstats.py",
+          "seed": "test_textstats.py"
+        }
+      ]
+    }
+  ]
+}

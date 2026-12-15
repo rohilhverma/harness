@@ -1,0 +1,30 @@
+{
+  "name": "43-quick-math-subtotal",
+  "description": "Question-only turn: compute the combined unit count; the answer must not be edited into any file.",
+  "steps": [
+    {
+      "type": "task",
+      "label": "answer only",
+      "timeout": 600,
+      "line": "Without creating or changing any file: what is the combined unit count across the three order lines in src/orders.json? Read the file as needed and answer in one sentence with just the number.",
+      "verify": [
+        {
+          "kind": "answerContains",
+          "needles": [
+            "1000"
+          ]
+        },
+        {
+          "kind": "transcriptCount",
+          "regex": "edit_file",
+          "exact": 0
+        },
+        {
+          "kind": "transcriptCount",
+          "regex": "create_file",
+          "exact": 0
+        }
+      ]
+    }
+  ]
+}

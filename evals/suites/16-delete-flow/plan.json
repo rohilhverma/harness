@@ -1,0 +1,57 @@
+{
+  "name": "16-delete-flow",
+  "description": "Remove dead code: two unused files and two unused functions the agent must find; tests stay green.",
+  "steps": [
+    {
+      "type": "task",
+      "label": "remove dead code",
+      "timeout": 1500,
+      "line": "Remove the dead code in this project: delete the two files in archive/ (nothing uses them), and remove every function in src/utils.js that nothing in src/ or test/ calls, including its entry in module.exports. Keep everything that is used, and make sure npm test still passes. Don't change any other file.",
+      "verify": [
+        {
+          "kind": "fileAbsent",
+          "path": "archive/old1.js"
+        },
+        {
+          "kind": "fileAbsent",
+          "path": "archive/old2.js"
+        },
+        {
+          "kind": "fileNotContains",
+          "path": "src/utils.js",
+          "needles": [
+            "legacyRound",
+            "oldFormatDate"
+          ]
+        },
+        {
+          "kind": "fileContains",
+          "path": "src/utils.js",
+          "needles": [
+            "function formatPrice",
+            "function slugify"
+          ]
+        },
+        {
+          "kind": "nodeTest",
+          "ok": true
+        },
+        {
+          "kind": "hashEqualsSeed",
+          "path": "src/app.js",
+          "seed": "src/app.js"
+        },
+        {
+          "kind": "hashEqualsSeed",
+          "path": "test/app.test.js",
+          "seed": "test/app.test.js"
+        },
+        {
+          "kind": "hashEqualsSeed",
+          "path": "docs/notes.md",
+          "seed": "docs/notes.md"
+        }
+      ]
+    }
+  ]
+}

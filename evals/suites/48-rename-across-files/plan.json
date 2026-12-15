@@ -1,0 +1,52 @@
+{
+  "name": "48-rename-across-files",
+  "description": "Rename a function used across three files; tests stay green and the old name is gone.",
+  "steps": [
+    {
+      "type": "task",
+      "label": "rename across files",
+      "timeout": 1500,
+      "line": "Rename the function calcTotal to orderTotal everywhere it is defined or used in src/, then run npm test to confirm the tests still pass. Don't change the tests.",
+      "verify": [
+        {
+          "kind": "nodeTest",
+          "ok": true
+        },
+        {
+          "kind": "fileNotContains",
+          "path": "src/cart.js",
+          "needles": [
+            "calcTotal"
+          ]
+        },
+        {
+          "kind": "fileNotContains",
+          "path": "src/checkout.js",
+          "needles": [
+            "calcTotal"
+          ]
+        },
+        {
+          "kind": "fileNotContains",
+          "path": "src/invoice.js",
+          "needles": [
+            "calcTotal"
+          ]
+        },
+        {
+          "kind": "fileContains",
+          "path": "src/cart.js",
+          "needles": [
+            "function orderTotal",
+            "orderTotal }"
+          ]
+        },
+        {
+          "kind": "hashEqualsSeed",
+          "path": "test/orders.test.js",
+          "seed": "test/orders.test.js"
+        }
+      ]
+    }
+  ]
+}

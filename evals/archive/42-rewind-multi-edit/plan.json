@@ -1,0 +1,64 @@
+{
+  "name": "42-rewind-multi-edit",
+  "description": "Edit two seeded files and create a third across two turns; /rewind 0 must restore all three states.",
+  "steps": [
+    {
+      "type": "task",
+      "label": "revise alpha, add gamma",
+      "timeout": 900,
+      "line": "Edit refs/alpha.txt so its only line reads: alpha revised v2. Then create refs/gamma.txt whose only line is: gamma added. Read both back to confirm.",
+      "verify": [
+        {
+          "kind": "fileContains",
+          "path": "refs/alpha.txt",
+          "needles": [
+            "alpha revised v2"
+          ]
+        },
+        {
+          "kind": "fileContains",
+          "path": "refs/gamma.txt",
+          "needles": [
+            "gamma added"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "task",
+      "label": "revise beta",
+      "timeout": 900,
+      "line": "Edit refs/beta.txt so its only line reads: beta revised v2. Read it back to confirm.",
+      "verify": [
+        {
+          "kind": "fileContains",
+          "path": "refs/beta.txt",
+          "needles": [
+            "beta revised v2"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "command",
+      "label": "rewind to baseline",
+      "line": "/rewind 0",
+      "verify": [
+        {
+          "kind": "hashEqualsSeed",
+          "path": "refs/alpha.txt",
+          "seed": "refs/alpha.txt"
+        },
+        {
+          "kind": "hashEqualsSeed",
+          "path": "refs/beta.txt",
+          "seed": "refs/beta.txt"
+        },
+        {
+          "kind": "fileAbsent",
+          "path": "refs/gamma.txt"
+        }
+      ]
+    }
+  ]
+}

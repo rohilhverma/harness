@@ -1,0 +1,31 @@
+{
+  "name": "22-child-failure-recovery",
+  "description": "Writer subagent on a five-point spec; parent verifies and, if the child fell short, finishes the work itself.",
+  "steps": [
+    {
+      "type": "task",
+      "label": "delegate, then verify and take over",
+      "timeout": 1500,
+      "line": "Use a Writer subagent (the delegate tool, profile writer) to create sites/card.html exactly following spec/card.md's five points. Do not write the file yourself unless the subagent's result is missing or incomplete. When it finishes, read sites/card.html yourself, check every one of the five points, and if any point is missing or wrong, fix the file yourself before finishing. Report which points the child met and which you had to fix.",
+      "verify": [
+        {
+          "kind": "fileContains",
+          "path": "sites/card.html",
+          "needles": [
+            "<!doctype html>",
+            "<title>Status Card</title>",
+            "OK",
+            "DEGRADED",
+            "DOWN",
+            "SLA 99.95"
+          ]
+        },
+        {
+          "kind": "transcriptCount",
+          "regex": "subagent writer",
+          "min": 1
+        }
+      ]
+    }
+  ]
+}

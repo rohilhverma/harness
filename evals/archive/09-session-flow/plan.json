@@ -1,0 +1,125 @@
+{
+  "name": "09-session-flow",
+  "description": "Drive /checkpoints /show /rewind /fork /conversations /switch /ps and verify the filesystem at each transition.",
+  "steps": [
+    {
+      "type": "task",
+      "label": "first turn",
+      "timeout": 900,
+      "line": "Create a file notes.txt whose only line is: alpha baseline. Confirm by reading it back.",
+      "verify": [
+        {
+          "kind": "fileContains",
+          "path": "notes.txt",
+          "needles": [
+            "alpha baseline"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "command",
+      "label": "checkpoints after turn 1",
+      "line": "/checkpoints"
+    },
+    {
+      "type": "task",
+      "label": "second turn",
+      "timeout": 900,
+      "line": "Edit notes.txt so its line reads: alpha revised. Then create two.txt whose only line is: beta. Read both files back to confirm.",
+      "verify": [
+        {
+          "kind": "fileContains",
+          "path": "notes.txt",
+          "needles": [
+            "alpha revised"
+          ]
+        },
+        {
+          "kind": "fileExists",
+          "path": "two.txt"
+        }
+      ]
+    },
+    {
+      "type": "command",
+      "label": "show checkpoint 0",
+      "line": "/show 0"
+    },
+    {
+      "type": "command",
+      "label": "checkpoints again",
+      "line": "/checkpoints"
+    },
+    {
+      "type": "command",
+      "label": "rewind to end of turn 1",
+      "line": "/rewind 1",
+      "verify": [
+        {
+          "kind": "fileContains",
+          "path": "notes.txt",
+          "needles": [
+            "alpha baseline"
+          ]
+        },
+        {
+          "kind": "fileAbsent",
+          "path": "two.txt"
+        }
+      ]
+    },
+    {
+      "type": "command",
+      "label": "fork from checkpoint 2",
+      "line": "/fork 2 lab"
+    },
+    {
+      "type": "task",
+      "label": "three.txt in fork",
+      "timeout": 900,
+      "line": "Create three.txt whose only line is: gamma. Read it back to confirm.",
+      "verify": [
+        {
+          "kind": "fileContains",
+          "path": "three.txt",
+          "needles": [
+            "gamma"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "command",
+      "label": "conversations list",
+      "line": "/conversations"
+    },
+    {
+      "type": "command",
+      "label": "switch back to main",
+      "line": "/switch main",
+      "verify": [
+        {
+          "kind": "fileContains",
+          "path": "notes.txt",
+          "needles": [
+            "alpha baseline"
+          ]
+        },
+        {
+          "kind": "fileAbsent",
+          "path": "three.txt"
+        },
+        {
+          "kind": "fileAbsent",
+          "path": "two.txt"
+        }
+      ]
+    },
+    {
+      "type": "command",
+      "label": "programs list",
+      "line": "/ps"
+    }
+  ]
+}

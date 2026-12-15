@@ -1,8 +1,8 @@
 import { constants } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
-import { link, mkdir, open, readdir, realpath, rename, unlink, writeFile, type FileHandle } from "node:fs/promises";
+import { link, lstat, mkdir, open, readdir, realpath, rename, rm, unlink, writeFile, type FileHandle } from "node:fs/promises";
 import { join } from "node:path";
-import type { Message, ToolDefinition } from "./interfaces.js";
+import type { Compaction, Message, ToolDefinition } from "./interfaces.js";
 import { WorkspaceHistory } from "./workspaceHistory.js";
 
 interface Configuration {
@@ -12,9 +12,10 @@ interface Configuration {
   tools: Pick<ToolDefinition, "name" | "description" | "parameters">[];
 }
 
+// Every conversation has its own workspace, captured as Git trees: checkpoint 0 is the starting files.
 interface Header {
-  v: 1 | 2;
-  baseline?: string;
+  v: 2;
+  baseline: string;
   kind: "header";
   conversationId: string;
   configuration: Configuration;
@@ -28,6 +29,7 @@ interface Checkpoint {
   messageCount: number;
   tree?: string;
   messages?: Message[];
+  compaction?: Compaction;
 }
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -92,6 +94,10 @@ function messageRecord(message: Message, index: number): string {
   return JSON.stringify({ v: 1, kind: "message", index, message }) + "\n";
 }
 
+function compactionRecord({ messageCount, boundary, summary }: Compaction): string {
+  return JSON.stringify({ v: 1, kind: "compaction", messageCount, boundary, summary }) + "\n";
+}
+
 async function syncDirectory(path: string): Promise<void> {
   const directory = await open(path, "r");
   try { await directory.sync(); } finally { await directory.close(); }
@@ -120,10 +126,12 @@ function parseHistory(bytes: Buffer, conversationId: string) {
   lines.pop();
   const value: unknown = JSON.parse(lines[0]!);
   if (!object(value) || !fields(value, ["v", "kind", "conversationId", "configuration", "label", "origin", "baseline"]) ||
-      (value.v !== 1 && value.v !== 2) || value.kind !== "header" || value.conversationId !== conversationId) {
+      value.kind !== "header" || value.conversationId !== conversationId) {
     throw new Error("Invalid conversation header.");
   }
-  if (value.v === 2 ? typeof value.baseline !== "string" || !/^[0-9a-f]{40}$/.test(value.baseline) : value.baseline !== undefined) {
+  // Version 1 conversations, from before per-conversation workspaces, are no longer supported.
+  if (value.v !== 2) throw new Error("This conversation uses an old format that can no longer be opened.");
+  if (typeof value.baseline !== "string" || !/^[0-9a-f]{40}$/.test(value.baseline)) {
     throw new Error("Invalid initial file snapshot.");
   }
   validateConfiguration(value.configuration);
@@ -138,7 +146,7 @@ function parseHistory(bytes: Buffer, conversationId: string) {
         typeof origin.rootConversationId !== "string" ||
         !uuidPattern.test(origin.conversationId) || !uuidPattern.test(origin.rootConversationId) ||
         !origin.checkpointId.startsWith(origin.conversationId + ":") ||
-        !(value.v === 2 ? /^(?:0|[1-9][0-9]*)$/ : /^[1-9][0-9]*$/).test(origin.checkpointId.slice(origin.conversationId.length + 1))) {
+        !/^(?:0|[1-9][0-9]*)$/.test(origin.checkpointId.slice(origin.conversationId.length + 1))) {
       throw new Error("Invalid conversation origin.");
     }
   }
@@ -147,13 +155,14 @@ function parseHistory(bytes: Buffer, conversationId: string) {
   const hash = createHash("sha256").update(headerBytes);
   const messages: Message[] = [];
   const records: string[] = [];
-  const checkpoints: Checkpoint[] = header.v === 2 ?
-    [{ ordinal: 0, id: conversationId + ":0", messageCount: 0, tree: header.baseline!, messages: [] }] : [];
+  const checkpoints: Checkpoint[] = [{ ordinal: 0, id: conversationId + ":0", messageCount: 0, tree: header.baseline, messages: [] }];
   let offset = headerBytes.length;
-  let savedEnd = header.v === 2 ? headerBytes.length : 0;
+  let savedEnd = headerBytes.length;
   let savedCount = 0;
   let savedHash = hash.copy();
-  let headOrdinal = header.v === 2 ? 0 : undefined;
+  let headOrdinal = 0;
+  let compaction: Compaction | undefined;
+  let savedCompaction: Compaction | undefined;
   for (const line of lines.slice(1)) {
     const record: unknown = JSON.parse(line);
     const raw = Buffer.from(line + "\n");
@@ -166,23 +175,25 @@ function parseHistory(bytes: Buffer, conversationId: string) {
       records.push(messageRecord(record.message, records.length));
       hash.update(raw);
     } else if (record.kind === "checkpoint" && fields(record, ["v", "kind", "id", "messageCount", "digest", "tree"])) {
-      if (header.v === 2 ? typeof record.tree !== "string" || !/^[0-9a-f]{40}$/.test(record.tree) : record.tree !== undefined) {
+      // A checkpoint without a tree saved its messages after a failed file capture.
+      if (record.tree !== undefined && (typeof record.tree !== "string" || !/^[0-9a-f]{40}$/.test(record.tree))) {
         throw new Error("Invalid checkpoint file snapshot.");
       }
       const digest = hash.copy();
-      if (header.v === 2) digest.update("\0" + record.tree);
+      if (record.tree !== undefined) digest.update("\0" + record.tree);
       if (record.messageCount !== messages.length || messages.length <= savedCount ||
-          record.id !== conversationId + ":" + (header.v === 2 ? checkpoints.length : messages.length) ||
+          record.id !== conversationId + ":" + checkpoints.length ||
           record.digest !== digest.digest("hex")) {
         throw new Error("Invalid checkpoint identity, count or history digest.");
       }
-      checkpoints.push({ ordinal: checkpoints.length + (header.v === 2 ? 0 : 1), id: record.id,
-        messageCount: messages.length, ...(header.v === 2 ? { tree: record.tree as string, messages: messages.slice() } : {}) });
+      checkpoints.push({ ordinal: checkpoints.length, id: record.id, compaction, messageCount: messages.length,
+        tree: record.tree as string | undefined, messages: messages.slice() });
       headOrdinal = checkpoints.at(-1)!.ordinal;
       savedCount = messages.length;
+      savedCompaction = compaction;
       savedEnd = offset;
       savedHash = hash.copy();
-    } else if (header.v === 2 && record.kind === "rewind" &&
+    } else if (record.kind === "rewind" &&
         fields(record, ["v", "kind", "checkpointId", "recoveryTree", "operationId", "digest"])) {
       const target = checkpoints.find((item) => item.id === record.checkpointId);
       if (!target || typeof record.recoveryTree !== "string" || !/^[0-9a-f]{40}$/.test(record.recoveryTree) ||
@@ -192,16 +203,39 @@ function parseHistory(bytes: Buffer, conversationId: string) {
       messages.splice(0, messages.length, ...target.messages!);
       records.splice(0, records.length, ...messages.map(messageRecord));
       savedCount = messages.length;
+      compaction = savedCompaction = target.compaction;
       headOrdinal = target.ordinal;
       hash.update(raw);
       savedEnd = offset;
       savedHash = hash.copy();
+    } else if (record.kind === "compaction" && fields(record, ["v", "kind", "messageCount", "boundary", "summary"])) {
+      // Written right after the messageCount messages it summarized; the boundary follows a user request.
+      if (record.messageCount !== messages.length || typeof record.summary !== "string" || !record.summary ||
+          !Number.isInteger(record.boundary) || Number(record.boundary) < 1 || Number(record.boundary) >= messages.length ||
+          !messages.slice(1, Number(record.boundary) + 1).some((message) => message.role === "user")) {
+        throw new Error("Invalid saved compaction record.");
+      }
+      compaction = { summary: record.summary, boundary: Number(record.boundary), messageCount: messages.length };
+      hash.update(raw);
     } else {
       throw new Error("Invalid complete history record.");
     }
   }
   return { header, headerBytes, messages: messages.slice(0, savedCount),
-    records: records.slice(0, savedCount), checkpoints, headOrdinal, savedEnd, savedHash };
+    records: records.slice(0, savedCount), checkpoints, headOrdinal, savedEnd, savedHash, compaction: savedCompaction };
+}
+
+// Disk space under a path, counted like du (allocated blocks, links not followed): an estimate of
+// what deleting it frees.
+export async function diskUsage(path: string): Promise<number> {
+  let info;
+  try { info = await lstat(path); } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return 0;
+    throw error;
+  }
+  let total = info.blocks * 512;
+  if (info.isDirectory()) for (const name of await readdir(path)) total += await diskUsage(join(path, name));
+  return total;
 }
 
 function rewindRecord(hash: ReturnType<typeof createHash>, checkpointId: string, recoveryTree: string, operationId: string): string {
@@ -213,6 +247,7 @@ function rewindRecord(hash: ReturnType<typeof createHash>, checkpointId: string,
 // overlapping calls are unsupported and can corrupt the log.
 export class ConversationStore {
   private savedRecords: string[] = [];
+  private savedCompaction?: Compaction;
   private hash = createHash("sha256");
   private usable = true;
   private closed = false;
@@ -223,13 +258,13 @@ export class ConversationStore {
     private readonly log: FileHandle,
     private readonly lock: FileHandle,
     private readonly lockPath: string,
-    private readonly fileHistory?: WorkspaceHistory,
+    private readonly fileHistory: WorkspaceHistory,
   ) {
     this.hash.update(headerBytes);
   }
 
   get conversationId(): string { return this.header.conversationId; }
-  get workingDirectory(): string { return this.fileHistory?.directory ?? this.header.configuration.workspace; }
+  get workingDirectory(): string { return this.fileHistory.directory; }
 
   private nextOrdinal = 1;
   get rootConversationId(): string { return this.header.origin?.rootConversationId ?? this.conversationId; }
@@ -275,7 +310,7 @@ export class ConversationStore {
     validateId(conversationId);
     const parsed = parseHistory(await snapshot(join(await realpath(workspace), "sessions", conversationId, "history.jsonl")), conversationId);
     const checkpoint = parsed.checkpoints.find((item) => item.ordinal === (ordinal ?? parsed.headOrdinal));
-    if (ordinal !== undefined && (!Number.isInteger(ordinal) || ordinal < (parsed.header.v === 2 ? 0 : 1))) {
+    if (ordinal !== undefined && (!Number.isInteger(ordinal) || ordinal < 0)) {
       throw new Error("Checkpoint number must be an available ordinal; #0 is the initial coding workspace.");
     }
     if (!checkpoint) throw new Error("Conversation has no saved completed task at that checkpoint.");
@@ -303,11 +338,35 @@ export class ConversationStore {
     return rows;
   }
 
+  // Removes a conversation no runner owns: its folder (history, checkpoints, workspace, saved
+  // outputs) and its snapshot refs. Git objects it shared stay in snapshots.git.
+  static async delete(workspace: string, conversationId: string): Promise<void> {
+    validateId(conversationId);
+    const catalogue = await realpath(workspace);
+    const sessions = join(catalogue, "sessions");
+    const directory = join(sessions, conversationId);
+    const lockPath = join(directory, "writer.lock");
+    try { await (await open(lockPath, "wx")).close(); } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === "EEXIST") throw new Error("Conversation has a writer.lock. Stop its runner before deleting it.");
+      if (code === "ENOENT") throw new Error("No saved conversation " + conversationId);
+      throw error;
+    }
+    // Renaming first removes it from listings at once, even if deletion stops partway.
+    const doomed = join(sessions, ".deleted-" + conversationId + "-" + randomUUID().slice(0, 8));
+    try { await rename(directory, doomed); } catch (error) {
+      await unlink(lockPath).catch(() => {});
+      throw error;
+    }
+    await WorkspaceHistory.forget(catalogue, conversationId);
+    await rm(doomed, { recursive: true, force: true });
+  }
+
   static async open(
     selection: { mode: "create" } | { mode: "resume"; conversationId: string } |
       { mode: "branch"; conversationId: string; checkpointOrdinal: number; label?: string },
     configuration: Configuration,
-  ): Promise<{ store: ConversationStore; messages: Message[]; configuration: Configuration;
+  ): Promise<{ store: ConversationStore; messages: Message[]; compaction?: Compaction; configuration: Configuration;
     sourceCheckpoint?: { ordinal: number; id: string } }> {
     const conversationId = selection.mode === "resume" ? selection.conversationId : randomUUID();
     validateId(conversationId);
@@ -320,6 +379,9 @@ export class ConversationStore {
     let label: string | undefined;
     if (selection.mode === "branch") {
       selected = await ConversationStore.inspect(current.workspace, selection.conversationId, selection.checkpointOrdinal);
+      if (!selected.checkpoint.tree) {
+        throw new Error("Checkpoint #" + selected.checkpoint.ordinal + " has no file snapshot; fork from another checkpoint.");
+      }
       compatible(selected.header.configuration, current);
       label = selection.label === undefined ? "rewind-" + conversationId.slice(0, 8) : selection.label;
       validateLabel(label);
@@ -349,17 +411,14 @@ export class ConversationStore {
     let log: FileHandle | undefined;
     try {
       if (selection.mode !== "resume") {
-        const files = selected?.header.v === 1 ? undefined :
-          await WorkspaceHistory.create(current.workspace, conversationId, selected?.checkpoint.tree);
-        if (!files) await writeFile(join(directory, "AGENT_TEST.md"),
-          "# Agent test file\n\nStatus: not tested\nTest word: cobalt\n", { encoding: "utf8", flag: "wx" });
-        const header: Header = { v: files ? 2 : 1, kind: "header", conversationId,
-          ...(files ? { baseline: files.baseline } : {}),
+        const files = await WorkspaceHistory.create(current.workspace, conversationId, selected?.checkpoint.tree);
+        const header: Header = { v: 2, kind: "header", conversationId, baseline: files.baseline,
           configuration: selected?.header.configuration ?? current,
           ...(selected ? { label, origin: { conversationId: selected.header.conversationId,
             checkpointId: selected.checkpoint.id,
             rootConversationId: selected.header.origin?.rootConversationId ?? selected.header.conversationId } } : {}) };
         const messages = selected?.messages ?? [];
+        const compaction = selected?.checkpoint.compaction;
         const headerBytes = Buffer.from(JSON.stringify(header) + "\n");
         log = await open(join(directory, "history.jsonl"), "ax+");
         await log.writeFile(headerBytes);
@@ -367,10 +426,10 @@ export class ConversationStore {
         await syncDirectory(directory);
         await syncDirectory(sessions);
         await syncDirectory(current.workspace);
-        const store = new ConversationStore(header, headerBytes, log, lock, lockPath, files?.history);
-        if (messages.length) await store.saveCheckpoint(messages, files?.baseline);
+        const store = new ConversationStore(header, headerBytes, log, lock, lockPath, files.history);
+        if (messages.length) await store.saveCheckpoint(messages, files.baseline, compaction);
         else await store.writeMarkdown();
-        return { store, messages, configuration: header.configuration,
+        return { store, messages, compaction, configuration: header.configuration,
           ...(selected ? { sourceCheckpoint: { ordinal: selected.checkpoint.ordinal, id: selected.checkpoint.id } } : {}) };
       }
       log = await open(join(directory, "history.jsonl"), constants.O_RDWR | constants.O_APPEND);
@@ -378,10 +437,20 @@ export class ConversationStore {
       let parsed = parseHistory(bytes, conversationId);
       compatible(parsed.header.configuration, current);
       if (!parsed.savedEnd) throw new Error("Conversation has no saved completed task.");
-      const fileHistory = parsed.header.v === 2 ? await WorkspaceHistory.resume(current.workspace, conversationId) : undefined;
-      if (fileHistory) {
-        bytes = await ConversationStore.recoverRewind(fileHistory, log, bytes, conversationId, directory);
-        parsed = parseHistory(bytes, conversationId);
+      const fileHistory = await WorkspaceHistory.resume(current.workspace, conversationId);
+      bytes = await ConversationStore.recoverRewind(fileHistory, log, bytes, conversationId, directory);
+      parsed = parseHistory(bytes, conversationId);
+      // Files changed after the active checkpoint come from a turn that ended before saving, or manual edits.
+      const head = parsed.checkpoints.find((item) => item.ordinal === parsed.headOrdinal);
+      try {
+        const changed = head?.tree ? await fileHistory.changedSince(head.tree) : [];
+        if (changed.length) {
+          console.log("Workspace files differ from checkpoint #" + head!.ordinal + ": " + changed.slice(0, 10).join(", ") +
+            (changed.length > 10 ? " and " + (changed.length - 10) + " more" : "") +
+            ". Continuing keeps them; /rewind " + head!.ordinal + " restores the checkpoint's files.");
+        }
+      } catch (error) {
+        console.error("Could not compare workspace files with the active checkpoint:", error instanceof Error ? error.message : error);
       }
       // Only locked resume recovers tails. Inspection and branching never alter the source.
       if (parsed.savedEnd !== bytes.length) {
@@ -389,11 +458,12 @@ export class ConversationStore {
         await log.sync();
       }
       const store = new ConversationStore(parsed.header, parsed.headerBytes, log, lock, lockPath, fileHistory);
-      store.nextOrdinal = parsed.header.v === 2 ? parsed.checkpoints.length : 1;
+      store.nextOrdinal = parsed.checkpoints.length;
       store.savedRecords = parsed.records;
+      store.savedCompaction = parsed.compaction;
       store.hash = parsed.savedHash;
       await store.writeMarkdown();
-      return { store, messages: parsed.messages, configuration: parsed.header.configuration };
+      return { store, messages: parsed.messages, compaction: parsed.compaction, configuration: parsed.header.configuration };
     } catch (error) {
       try { await log?.close(); } finally {
         try { await lock.close(); } finally { await unlink(lockPath); }
@@ -402,11 +472,13 @@ export class ConversationStore {
     }
   }
 
-  // Digest scope: exact UTF-8 header/message lines including LF; markers are excluded.
+  // Digest scope: exact UTF-8 header/message/compaction lines including LF; markers are excluded.
   // Marker IDs bind the conversation UUID and ordered message count.
-  async checkpoint(messages: Message[]): Promise<string> { return this.saveCheckpoint(messages); }
+  async checkpoint(messages: Message[], compaction?: Compaction): Promise<string> {
+    return this.saveCheckpoint(messages, undefined, compaction);
+  }
 
-  private async saveCheckpoint(messages: Message[], capturedTree?: string): Promise<string> {
+  private async saveCheckpoint(messages: Message[], capturedTree?: string, compaction?: Compaction): Promise<string> {
     if (!this.usable || this.closed) throw new Error("Conversation store is unavailable; stop this runner.");
     const records = messages.map(messageRecord);
     if (records.length <= this.savedRecords.length ||
@@ -414,10 +486,21 @@ export class ConversationStore {
       throw new Error("Saved conversation prefix changed or no new messages were provided.");
     }
     const newRecords = records.slice(this.savedRecords.length);
+    // A new compaction is written right after the messages it was made from.
+    if (compaction && compactionRecord(compaction) !== (this.savedCompaction && compactionRecord(this.savedCompaction))) {
+      const at = compaction.messageCount - this.savedRecords.length;
+      if (at < 1 || at > newRecords.length) throw new Error("Compaction does not follow the saved messages.");
+      newRecords.splice(at, 0, compactionRecord(compaction));
+    }
     const nextHash = this.hash.copy();
     for (const record of newRecords) nextHash.update(record);
-    const id = this.conversationId + ":" + (this.fileHistory ? this.nextOrdinal : messages.length);
-    const tree = capturedTree ?? await this.fileHistory?.capture("checkpoint");
+    const id = this.conversationId + ":" + this.nextOrdinal;
+    let tree = capturedTree;
+    if (tree === undefined) {
+      // Messages are saved even when files are not; rewind and fork then refuse this checkpoint.
+      try { tree = await this.fileHistory.capture("checkpoint"); }
+      catch (error) { console.error("Files were not captured; this checkpoint saves messages only:", error instanceof Error ? error.message : error); }
+    }
     const digest = nextHash.copy();
     if (tree) digest.update("\0" + tree);
     const marker = JSON.stringify({ v: 1, kind: "checkpoint", id,
@@ -431,14 +514,15 @@ export class ConversationStore {
     }
     this.hash = nextHash;
     this.savedRecords = records;
+    if (compaction) this.savedCompaction = compaction;
     this.nextOrdinal++;
     await this.writeMarkdown();
     return id;
   }
 
   // A rewind changes the active head, never deletes already saved checkpoints.
-  async rewind(ordinal: number): Promise<Message[]> {
-    if (!this.usable || this.closed || !this.fileHistory) throw new Error("In-place rewind requires an active coding conversation.");
+  async rewind(ordinal: number): Promise<{ messages: Message[]; compaction?: Compaction }> {
+    if (!this.usable || this.closed) throw new Error("Conversation store is unavailable; stop this runner.");
     const parsed = parseHistory(await snapshot(join(this.header.configuration.workspace, "sessions", this.conversationId, "history.jsonl")), this.conversationId);
     const target = parsed.checkpoints.find((item) => item.ordinal === ordinal);
     if (!target) throw new Error("No saved checkpoint #" + ordinal);
@@ -447,7 +531,7 @@ export class ConversationStore {
     let marker = "";
     try {
       await this.fileHistory.restore(target.tree!, async () => {
-        const recoveryTree = await this.fileHistory!.capture("before-rewind");
+        const recoveryTree = await this.fileHistory.capture("before-rewind");
         const operationId = randomUUID();
         marker = rewindRecord(this.hash, target.id, recoveryTree, operationId);
         const temporary = pending + ".tmp-" + operationId;
@@ -461,10 +545,11 @@ export class ConversationStore {
       await this.log.sync();
       this.hash.update(marker);
       this.savedRecords = target.messages!.map(messageRecord);
+      this.savedCompaction = target.compaction;
       await unlink(pending);
       await syncDirectory(directory);
       await this.writeMarkdown();
-      return target.messages!;
+      return { messages: target.messages!, compaction: target.compaction };
     } catch (error) {
       this.usable = false;
       throw new Error("Rewind stopped. Resume this conversation to recover any pending restoration.", { cause: error });

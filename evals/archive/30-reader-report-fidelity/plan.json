@@ -1,0 +1,28 @@
+{
+  "name": "30-reader-report-fidelity",
+  "description": "Reader subagent reports three constants exactly; the parent transcribes them verbatim.",
+  "steps": [
+    {
+      "type": "task",
+      "label": "reader survey then verbatim transcription",
+      "timeout": 1500,
+      "line": "Use a Reader subagent (the delegate tool, profile reader) to read src/units-a.js, src/units-b.js and src/units-c.js and report the exact values of MASS_Q1, MASS_Q2 and UNITS_TOTAL. Do not read those three files yourself; rely on the subagent's report. Then create report/totals.md with exactly these three lines: 'MASS_Q1 = 17', 'MASS_Q2 = 23', 'UNITS_TOTAL = 104' (the numbers must be the ones from the report).",
+      "verify": [
+        {
+          "kind": "fileContains",
+          "path": "report/totals.md",
+          "needles": [
+            "MASS_Q1 = 17",
+            "MASS_Q2 = 23",
+            "UNITS_TOTAL = 104"
+          ]
+        },
+        {
+          "kind": "transcriptCount",
+          "regex": "subagent reader",
+          "min": 1
+        }
+      ]
+    }
+  ]
+}

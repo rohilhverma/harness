@@ -12,6 +12,8 @@ build-release/
 # Generated eval output
 /evals/results/
 /evals/runs-auto/
+/evals/migration/
+/evals/node_modules/
 
 # Local agent instructions and notes, kept out of the public repo
 /ORCHESTRATOR.md

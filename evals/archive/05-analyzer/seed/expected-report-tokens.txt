@@ -1,0 +1,6 @@
+Total users: 11
+Median minutes: 75
+Min age: 19
+Max age: 58
+Plan counts: free=6 pro=5
+Top user: u103

@@ -1,0 +1,50 @@
+[
+  {
+    "region": "north",
+    "product": "widget",
+    "units": 10,
+    "revenue": 249.5
+  },
+  {
+    "region": "south",
+    "product": "gadget",
+    "units": 3,
+    "revenue": 89.97
+  },
+  {
+    "region": "east",
+    "product": "widget",
+    "units": 7,
+    "revenue": 174.65
+  },
+  {
+    "region": "west",
+    "product": "gadget",
+    "units": 12,
+    "revenue": 359.88
+  },
+  {
+    "region": "south",
+    "product": "widget",
+    "units": 1,
+    "revenue": 24.95
+  },
+  {
+    "region": "north",
+    "product": "gadget",
+    "units": 5,
+    "revenue": 149.95
+  },
+  {
+    "region": "east",
+    "product": "widget",
+    "units": 2,
+    "revenue": 49.9
+  },
+  {
+    "region": "west",
+    "product": "gadget",
+    "units": 8,
+    "revenue": 239.92
+  }
+]

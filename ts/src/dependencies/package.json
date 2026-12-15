@@ -5,14 +5,22 @@
   "type": "module",
   "scripts": {
     "build": "esbuild ../../main.ts --bundle --platform=node --target=node22 --format=cjs --tsconfig=../../tsconfig.json --outfile=../../dist/main.cjs",
-    "typecheck": "tsc --noEmit --project ../../tsconfig.json"
+    "typecheck": "tsc --noEmit --project ../../tsconfig.json",
+    "evals": "vitest run --config ../../../evals/vitest.config.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
     "tsx": "^4.0.0",
-    "typescript": "^5.0.0"
+    "typescript": "^5.0.0",
+    "vitest": "4.1.12"
   },
   "engines": {
     "node": ">=22"
+  },
+  "dependencies": {
+    "@langchain/core": "1.5.2",
+    "@langchain/langgraph": "1.7.7",
+    "langchain": "1.6.10",
+    "zod": "4.6.7"
   }
 }

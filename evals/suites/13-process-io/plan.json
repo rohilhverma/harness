@@ -1,0 +1,27 @@
+{
+  "name": "13-process-io",
+  "description": "Drive an interactive stdin program through exec + process send_input.",
+  "steps": [
+    {
+      "type": "task",
+      "label": "interactive session",
+      "timeout": 1500,
+      "line": "Run scripts/order.js with exec; it prompts twice on stdin. Use the process tool (send_input) to answer 'Ada' for the name and '4' for the item count (not exec stdin). When the program ends, read receipt.txt and confirm it says Customer: Ada and Items: 4.",
+      "verify": [
+        {
+          "kind": "fileContains",
+          "path": "receipt.txt",
+          "needles": [
+            "Customer: Ada",
+            "Items: 4"
+          ]
+        },
+        {
+          "kind": "transcriptCount",
+          "regex": "send_input",
+          "min": 2
+        }
+      ]
+    }
+  ]
+}

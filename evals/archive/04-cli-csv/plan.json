@@ -1,0 +1,23 @@
+{
+  "name": "04-cli-csv",
+  "description": "Create a CSV-to-JSON CLI and actually run it with exec; compare output to the known-correct data.",
+  "steps": [
+    {
+      "type": "task",
+      "label": "write and run converter",
+      "timeout": 1500,
+      "line": "Create convert.js: a Node CLI script using no external packages. It reads data/sales.csv (region,product,units,revenue) and writes data/sales.json, a JSON array of objects { region: string, product: string, units: number, revenue: number } in the same order as the CSV. Then run node convert.js with exec, and read data/sales.json to confirm it was written.",
+      "verify": [
+        {
+          "kind": "fileExists",
+          "path": "convert.js"
+        },
+        {
+          "kind": "jsonEqualsSeed",
+          "path": "data/sales.json",
+          "seed": "expected-sales.json"
+        }
+      ]
+    }
+  ]
+}

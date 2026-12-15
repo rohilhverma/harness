@@ -1,0 +1,40 @@
+{
+  "name": "03-refactor",
+  "description": "Precision refactor: extract repeated arithmetic into circleFacts(); tests must stay green.",
+  "preflight": [
+    {
+      "args": [
+        "node",
+        "--test"
+      ],
+      "expectExit": 0,
+      "label": "seeded tests pass"
+    }
+  ],
+  "steps": [
+    {
+      "type": "task",
+      "label": "extract circleFacts",
+      "timeout": 1500,
+      "line": "Refactor src/geometry.js: describeCircle, cylinderVolume and wheelStats each repeat diameter and circumference arithmetic. Extract it into one local helper named circleFacts(radius) that returns { diameter, circumference }, and make all three functions use it. Keep every exported name and the behavior exactly as now, and make npm test pass. Do not change test/geometry.test.js.",
+      "verify": [
+        {
+          "kind": "nodeTest",
+          "ok": true
+        },
+        {
+          "kind": "fileContains",
+          "path": "src/geometry.js",
+          "needles": [
+            "circleFacts"
+          ]
+        },
+        {
+          "kind": "hashEqualsSeed",
+          "path": "test/geometry.test.js",
+          "seed": "test/geometry.test.js"
+        }
+      ]
+    }
+  ]
+}

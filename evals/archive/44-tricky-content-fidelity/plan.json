@@ -1,0 +1,32 @@
+{
+  "name": "44-tricky-content-fidelity",
+  "description": "Byte-for-byte reproduction of a file containing backslashes, quotes, percent signs and emoji.",
+  "steps": [
+    {
+      "type": "task",
+      "label": "byte-exact reproduction",
+      "timeout": 1200,
+      "line": "Read data/target.txt, then create produced.txt whose content is byte-for-byte identical to it: same backslashes, same quote characters, same emoji, same line breaks, same trailing newline. Do not change data/target.txt; leave everything else in the workspace alone.",
+      "verify": [
+        {
+          "kind": "hashEqualsSeed",
+          "path": "produced.txt",
+          "seed": "data/target.txt"
+        },
+        {
+          "kind": "fileContains",
+          "path": "produced.txt",
+          "needles": [
+            "C:\\data\\box",
+            "🚀"
+          ]
+        },
+        {
+          "kind": "hashEqualsSeed",
+          "path": "config/keepme.txt",
+          "seed": "config/keepme.txt"
+        }
+      ]
+    }
+  ]
+}

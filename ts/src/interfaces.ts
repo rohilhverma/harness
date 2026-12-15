@@ -6,7 +6,14 @@ export interface AgentConfiguration {
   compaction?: Compaction;
   workspace?: string; // Absolute tool root, shown to the model in the notes block.
   programs?: () => { process_id: string; command: string; state: string }[]; // exec programs, shown in the notes block.
+  // Asks the user about a call that changes files, runs a program or starts a Writer. Unset: nothing is asked.
+  approve?: (request: { name: string; args: Record<string, unknown> }) => Promise<ApprovalDecision>;
 }
+
+export type ApprovalDecision =
+  | { type: "approve" }
+  | { type: "edit"; edited_action: { name: string; args: Record<string, unknown> } }
+  | { type: "reject"; message?: string };
 
 // The prompt shows `summary`, then messages from `boundary` on. Tool outputs before
 // `messageCount` were shortened when this was made. The full history stays in memory.
@@ -115,6 +122,7 @@ export type SearchResult =
       total_matches?: number;
       note?: string;
       names?: string[];
+      matching_files?: string[];
       suggestions?: {
         term: string;
         path: string;
@@ -138,7 +146,7 @@ export type SearchResult =
 
 export type EditFileResult =
   | { ok: true; path: string; start_line?: number; end_line?: number; total_lines?: number; problems?: string[];
-      warnings?: string[]; content?: string }
+      content?: string }
   | { ok: false; path: string; error: string };
 
 export class ConversationMemory {

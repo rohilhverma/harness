@@ -1,0 +1,27 @@
+{
+  "name": "52-log-analyzer",
+  "description": "Write a Node script that summarizes a web-server log; output must equal the expected JSON.",
+  "steps": [
+    {
+      "type": "task",
+      "label": "build log analyzer",
+      "timeout": 1500,
+      "line": "access.log is a web-server log with one request per line, like: 192.168.1.4 - - [10/Dec/2026:10:01:22 +0000] \"GET /products HTTP/1.1\" 200 512. Write analyze.js, a Node script that reads access.log and writes summary.json with: total (number of requests), byStatus (an object from each status code, as a string, to its count) and topPaths (the 3 most requested paths, most requested first). Run it and check the result.",
+      "verify": [
+        {
+          "kind": "command",
+          "label": "summary.json correct",
+          "args": [
+            "node",
+            "{hidden}/check-summary.js"
+          ]
+        },
+        {
+          "kind": "hashEqualsSeed",
+          "path": "access.log",
+          "seed": "access.log"
+        }
+      ]
+    }
+  ]
+}

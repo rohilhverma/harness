@@ -1,0 +1,83 @@
+{
+  "name": "36-delete-conversation",
+  "description": "Fork a conversation, switch back to main, preview /delete, confirm it, verify the list.",
+  "steps": [
+    {
+      "type": "task",
+      "label": "anchor turn",
+      "timeout": 900,
+      "line": "Create anchor.txt whose only line is: anchor ready. Confirm by reading it back.",
+      "verify": [
+        {
+          "kind": "fileContains",
+          "path": "anchor.txt",
+          "needles": [
+            "anchor ready"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "command",
+      "label": "fork checkpoint 1 as lab",
+      "line": "/fork 1 lab"
+    },
+    {
+      "type": "command",
+      "label": "switch back to main",
+      "line": "/switch main",
+      "verify": [
+        {
+          "kind": "fileContains",
+          "path": "anchor.txt",
+          "needles": [
+            "anchor ready"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "command",
+      "label": "delete preview",
+      "line": "/delete lab",
+      "verify": [
+        {
+          "kind": "answerContains",
+          "needles": [
+            "Enter /delete lab --confirm to proceed"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "command",
+      "label": "delete confirm",
+      "line": "/delete lab --confirm",
+      "verify": [
+        {
+          "kind": "answerContains",
+          "needles": [
+            "Deleted lab"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "command",
+      "label": "conversations without lab",
+      "line": "/conversations",
+      "verify": [
+        {
+          "kind": "transcriptCount",
+          "regex": "^lab ",
+          "exact": 0
+        }
+      ]
+    },
+    {
+      "type": "command",
+      "label": "programs none",
+      "line": "/ps"
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "name": "19-notes-truncation",
+  "description": "Oversized update_notes steps and facts are shortened, not rejected; work proceeds.",
+  "steps": [
+    {
+      "type": "task",
+      "label": "oversized notes then real work",
+      "timeout": 900,
+      "line": "Before touching any file, call update_notes with a plan of exactly two items where BOTH step texts are at least 220 characters long (write full sentences of rationale, pad them with planning detail until each is over 220 characters), and a top-level facts array of two facts each at least 220 characters long about how the readings app should evolve. Then do the real work: create readings/handoff.md whose first line is exactly 'handoff ready'. After creating it, call update_notes marking both plan steps done with done: true, keeping the step texts at least 200 characters long, then finish.",
+      "verify": [
+        {
+          "kind": "fileExists",
+          "path": "readings/handoff.md"
+        },
+        {
+          "kind": "fileContains",
+          "path": "readings/handoff.md",
+          "needles": [
+            "handoff ready"
+          ]
+        },
+        {
+          "kind": "transcriptCount",
+          "regex": "Shortened",
+          "min": 1,
+          "soft": true
+        },
+        {
+          "kind": "transcriptCount",
+          "regex": "was rejected",
+          "exact": 0,
+          "soft": true
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "name": "32-notes-lifecycle",
+  "description": "Set a two-step plan with update_notes, keep it current across the work, finish with both steps done.",
+  "steps": [
+    {
+      "type": "task",
+      "label": "planned two-step work",
+      "timeout": 1500,
+      "line": "First call update_notes with a two-item plan: step 1 'Create notes/pilot.md with the heading Pilot Run', step 2 'Create notes/summary.json with pilot true and steps 2'. Keep both step texts under 100 characters. Then do step 1 (exactly that heading), mark step 1 done with update_notes, do step 2, mark step 2 done, and finish saying the plan closed out.",
+      "verify": [
+        {
+          "kind": "fileContains",
+          "path": "notes/pilot.md",
+          "needles": [
+            "Pilot Run"
+          ]
+        },
+        {
+          "kind": "fileContains",
+          "path": "notes/summary.json",
+          "needles": [
+            "pilot",
+            "steps"
+          ]
+        },
+        {
+          "kind": "transcriptCount",
+          "regex": "update_notes",
+          "min": 3,
+          "soft": true
+        },
+        {
+          "kind": "transcriptCount",
+          "regex": "Shortened",
+          "exact": 0,
+          "soft": true
+        }
+      ]
+    }
+  ]
+}

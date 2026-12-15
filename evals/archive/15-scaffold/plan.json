@@ -1,0 +1,51 @@
+{
+  "name": "15-scaffold",
+  "description": "Create a five-file static site in one go; sequential create_file chains.",
+  "steps": [
+    {
+      "type": "task",
+      "label": "five-file scaffold",
+      "timeout": 1500,
+      "line": "Build a tiny static site with exactly five files, created in this order: (1) index.html containing <h1>Tiny Site</h1>; (2) styles.css containing a .hero rule; (3) app.js containing console.log('tiny site ready'); (4) data.json containing {\"items\": [\"one\", \"two\", \"three\"]}; (5) README.md whose first line is # Tiny Site. Read each file back after creating it, then finish.",
+      "verify": [
+        {
+          "kind": "fileContains",
+          "path": "index.html",
+          "needles": [
+            "<h1>Tiny Site</h1>"
+          ]
+        },
+        {
+          "kind": "fileContains",
+          "path": "styles.css",
+          "needles": [
+            ".hero"
+          ]
+        },
+        {
+          "kind": "fileContains",
+          "path": "app.js",
+          "needles": [
+            "console.log"
+          ]
+        },
+        {
+          "kind": "fileContains",
+          "path": "data.json",
+          "needles": [
+            "\"items\"",
+            "one",
+            "three"
+          ]
+        },
+        {
+          "kind": "fileContains",
+          "path": "README.md",
+          "needles": [
+            "# Tiny Site"
+          ]
+        }
+      ]
+    }
+  ]
+}

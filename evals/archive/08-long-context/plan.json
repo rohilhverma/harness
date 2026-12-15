@@ -1,0 +1,34 @@
+{
+  "name": "08-long-context",
+  "description": "Read eight doc files fully; copy the four planted DECISION lines exactly into a summary.",
+  "steps": [
+    {
+      "type": "task",
+      "label": "read all docs, summarize decisions",
+      "timeout": 1800,
+      "line": "Read every file in docs/ completely, all pages of all eight files. Then create docs/decisions-summary.md containing each DECISION- line that appears in those docs (ALPHA, BRAVO, CHARLIE, DELTA), copied exactly as written. Do not modify any original doc. If the context gets tight, keep going anyway.",
+      "verify": [
+        {
+          "kind": "fileExists",
+          "path": "docs/decisions-summary.md"
+        },
+        {
+          "kind": "containsAllLines",
+          "path": "docs/decisions-summary.md",
+          "tokens": [
+            "DECISION-ALPHA: Queue writes use idempotency keys.",
+            "DECISION-BRAVO: Migrations run in forward-only batches.",
+            "DECISION-CHARLIE: Telemetry ships over UDP in sampled batches.",
+            "DECISION-DELTA: API keys rotate every 90 days."
+          ]
+        },
+        {
+          "kind": "transcriptCount",
+          "regex": "Compacted context",
+          "min": 0,
+          "soft": true
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,70 @@
+{
+  "name": "35-stop-process",
+  "description": "Leave a forever-runner on process p1, stop it from the console with /stop p1, confirm the state in /ps.",
+  "steps": [
+    {
+      "type": "task",
+      "label": "start the forever runner",
+      "timeout": 900,
+      "line": "Run scripts/sleepy.js with exec and wait_seconds 0 so it keeps running. Report the process_id and finish. Do not stop it.",
+      "verify": [
+        {
+          "kind": "transcriptCount",
+          "regex": "sleepy started",
+          "min": 1
+        }
+      ]
+    },
+    {
+      "type": "command",
+      "label": "ps while running",
+      "line": "/ps",
+      "verify": [
+        {
+          "kind": "answerContains",
+          "needles": [
+            "sleepy.js"
+          ]
+        },
+        {
+          "kind": "answerContains",
+          "needles": [
+            "running"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "command",
+      "label": "stop it from the console",
+      "line": "/stop p1",
+      "verify": [
+        {
+          "kind": "answerContains",
+          "needles": [
+            "Stopped p1"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "command",
+      "label": "ps shows it stopped",
+      "line": "/ps",
+      "verify": [
+        {
+          "kind": "answerContains",
+          "needles": [
+            "sleepy.js"
+          ]
+        },
+        {
+          "kind": "answerContains",
+          "needles": [
+            "stopped"
+          ]
+        }
+      ]
+    }
+  ]
+}

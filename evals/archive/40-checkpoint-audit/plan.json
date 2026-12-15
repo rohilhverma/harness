@@ -1,0 +1,88 @@
+{
+  "name": "40-checkpoint-audit",
+  "description": "Create two records in two turns and audit /checkpoints plus /show between and after them.",
+  "steps": [
+    {
+      "type": "task",
+      "label": "record A",
+      "timeout": 900,
+      "line": "Create a-records.txt whose only line is: first base. Read it back to confirm.",
+      "verify": [
+        {
+          "kind": "fileContains",
+          "path": "a-records.txt",
+          "needles": [
+            "first base"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "command",
+      "label": "checkpoints after turn 1",
+      "line": "/checkpoints",
+      "verify": [
+        {
+          "kind": "answerContains",
+          "needles": [
+            "#1"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "command",
+      "label": "show checkpoint 1",
+      "line": "/show 1",
+      "verify": [
+        {
+          "kind": "answerContains",
+          "needles": [
+            "a-records.txt"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "task",
+      "label": "record B",
+      "timeout": 900,
+      "line": "Create b-records.txt whose only line is: second base. Read it back to confirm.",
+      "verify": [
+        {
+          "kind": "fileContains",
+          "path": "b-records.txt",
+          "needles": [
+            "second base"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "command",
+      "label": "checkpoints after turn 2",
+      "line": "/checkpoints",
+      "verify": [
+        {
+          "kind": "answerContains",
+          "needles": [
+            "#2"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "command",
+      "label": "show checkpoint 2",
+      "line": "/show 2",
+      "verify": [
+        {
+          "kind": "answerContains",
+          "needles": [
+            "b-records.txt"
+          ]
+        }
+      ]
+    }
+  ]
+}

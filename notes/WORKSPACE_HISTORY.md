@@ -6,11 +6,18 @@ New conversations seed eligible launch-folder files. An existing test file is
 preserved; otherwise a default is supplied. Forks inherit the selected version.
 
 The visible launch-folder `snapshots.git` is a separate local bare Git object
-store. Git 2.36+ is required; no account or network is needed. Raw blobs/trees
-preserve bytes without project commits, index, attributes, filters or checkout.
+store. Git 2.40+ is required; no account or network is needed. Each conversation
+keeps its own Git index (`sessions/<id>/snapshot.index`), so a capture rereads only
+changed files. Attributes and filters never apply, so file bytes are preserved.
 Identical contents are reused, objects are compressed and automatic packing can
 add delta compression. Editable forks still consume independent copy space.
-Snapshots are retained indefinitely; there is no deletion policy or storage quota.
+Snapshots are kept until their conversation is deleted with `/delete NAME --confirm`;
+nothing is deleted automatically and there is no storage quota. Deleting removes the
+conversation's folder (history, workspace, saved outputs) and its snapshot refs. Git
+objects stay in `snapshots.git`, since other conversations may share them. To reclaim
+them, close every harness, run `git --git-dir=snapshots.git gc --prune=now`, then delete
+each `sessions/*/snapshot.index`: Git cleanup does not see those indexes, and each
+conversation's next capture rebuilds its index by reading every file once.
 
 ## When data is saved
 
@@ -22,7 +29,9 @@ Snapshots are retained indefinitely; there is no deletion policy or storage quot
 - Before rewind replaces files, one recovery snapshot preserves current files,
   including manual edits. The selected target snapshot already exists.
 - Fork reuses and retains the selected tree without another file capture.
-- Ordinary resume/switch does not take a snapshot or replace files.
+- Ordinary resume/switch does not take a snapshot or replace files. It compares
+  the files with the active checkpoint and lists any differences, such as edits
+  from a turn that ended before saving or manual edits.
 
 A user turn includes all model/tool calls caused by one prompt. No snapshot is
 published before each prompt or tool call. Provider exceptions and process crashes
@@ -56,8 +65,9 @@ Inspect a saved file from the launch folder by substituting an actual tree ID:
 git --git-dir=snapshots.git show TREE_ID:AGENT_TEST.md
 ```
 
-Objects and retaining refs are saved before paired history markers. Failed capture
-cannot publish a completed checkpoint. Rewind verifies target objects and exclusion
+Objects and retaining refs are saved before paired history markers. If file capture
+fails, the checkpoint saves messages only (`history only` in `/checkpoints`), and
+`/rewind` and `/fork` refuse it. Rewind verifies target objects and exclusion
 conflicts before replacing files. It flushes a temporary journal and atomically publishes `rewind.pending.json`, restores
 and flushes files, then appends/syncs the history rewind marker and removes the
 journal. The session writer lock remains held; no tools run during restoration.
@@ -70,15 +80,19 @@ contents or unsupported live files fail explicitly before automatic replacement.
 This exceptional recovery capture is not part of ordinary resume cadence. A failed
 rewind stops the runner; resume the printed conversation UUID to recover.
 
-Captured: regular file bytes, executable status and directories, including empty
-directories. Each file is bounded at 16 MiB. Excluded everywhere: `.git`,
-`node_modules`, `build`, `dist`, `.DS_Store`; excluded at workspace root: `sessions`,
-`logs`, `snapshots.git` and its initialization directories. Reserved exclusions are
+Captured: file bytes, executable status and symbolic links; empty directories are
+not captured. Excluded everywhere: `node_modules`, `build`, `dist`, `.DS_Store` and
+the workspace's own `.gitignore` patterns; excluded at workspace root: `sessions`,
+`logs`, `snapshots.git` and its initialization directories, and `.harness`, where
+new conversations save full search and command output for `read_file`. Reserved exclusions are
 case-insensitive. Session storage must use canonical lowercase `sessions` without
-links/case aliases. Links and special files outside exclusions are rejected.
+links/case aliases. Special files are skipped. A Git repository nested inside a
+workspace makes capture fail, so that turn saves messages only. The initial copy
+from the launch folder skips the same names, `.git` folders and special files.
 
-Rewind preserves excluded data. A missing target directory, file/directory change
-or case-rename conflict involving excluded descendants is rejected before replacement. Other permissions, ownership, extended attributes,
+Rewind rewrites tracked files only and preserves excluded and ignored data. A target
+that would put a file over an excluded folder, or a folder over an excluded file,
+is rejected before replacement. Other permissions, ownership, extended attributes,
 timestamps, dependencies, excluded outputs and external command effects are not
 restored. Commands remain trusted local programs, not an OS sandbox. Capture and
 restore require no concurrent external writes; multi-file replacement is not atomic.

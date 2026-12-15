@@ -1,0 +1,33 @@
+{
+  "name": "39-manifest-from-ls",
+  "description": "List data/shards with exec ls, read every shard file, and write a manifest with each count and the total.",
+  "steps": [
+    {
+      "type": "task",
+      "label": "ls then per-file manifest",
+      "timeout": 1500,
+      "line": "Start by running ls data/shards with exec. Then read each shard file you found (there are several), and create manifest/shards.md with one line per file in the form 'shard01.txt: 120' (the number is that file's count line), and a final line 'total: 1000' with the sum of the counts.",
+      "verify": [
+        {
+          "kind": "fileContains",
+          "path": "manifest/shards.md",
+          "needles": [
+            "shard01.txt: 120",
+            "shard02.txt: 140",
+            "shard03.txt: 160",
+            "shard04.txt: 180",
+            "shard05.txt: 110",
+            "shard06.txt: 130",
+            "shard07.txt: 160",
+            "total: 1000"
+          ]
+        },
+        {
+          "kind": "transcriptCount",
+          "regex": "\\bls\\b",
+          "min": 1
+        }
+      ]
+    }
+  ]
+}

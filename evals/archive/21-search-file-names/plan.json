@@ -1,0 +1,33 @@
+{
+  "name": "21-search-file-names",
+  "description": "Find a file by its NAME via search (content never mentions the token), then report its scope line.",
+  "steps": [
+    {
+      "type": "task",
+      "label": "find by filename then report",
+      "timeout": 900,
+      "line": "In reports/ there is exactly one markdown file whose NAME contains audit-a3 (its content does not). Use search to locate it by that name token, then read only that file, and create findings/utility.md whose first line is exactly the file's first line (Scope: ...) and whose second line is 'Found via search by filename'. Do not read the other report files for this.",
+      "verify": [
+        {
+          "kind": "fileContains",
+          "path": "findings/utility.md",
+          "needles": [
+            "Scope: contract renewals segment 7.",
+            "Found via search by filename"
+          ]
+        },
+        {
+          "kind": "transcriptCount",
+          "regex": "matching_files",
+          "min": 1,
+          "soft": true
+        },
+        {
+          "kind": "hashEqualsSeed",
+          "path": "reports/audit-a3.md",
+          "seed": "reports/audit-a3.md"
+        }
+      ]
+    }
+  ]
+}
