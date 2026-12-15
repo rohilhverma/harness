@@ -14,7 +14,8 @@ flowchart LR
     A --> T["Tools"]
     A --> N["Notes"]
     A --> C["Compaction"]
-    A --> P["SidecarProvider"]
+    A --> CM["SidecarChatModel"]
+    CM --> P["SidecarProvider"]
     T --> D["Delegate"]
     M --> S["ConversationStore"]
     S --> W["WorkspaceHistory"]
@@ -32,12 +33,13 @@ flowchart LR
 
 - **Terminal:** where you type tasks and slash commands.
 - **main.ts:** opens or resumes a conversation, routes slash commands and saves a checkpoint after each task.
-- **Agent** (`ts/agent.ts`): runs one task by calling the model, running its tool calls and looping until it answers or hits a limit.
+- **Agent** (`ts/agent.ts`): runs one task as a LangChain `createAgent` agent. Its LangGraph state holds the task's messages (seeded from the saved conversation, copied back when the task ends), LangChain runs the tools with the task's context, and the harness's rules are named middleware: `limits` and `prompt` around each model call, `answers` after it, `toolGuard` around each tool call, and approval before calls that change files, run programs or start a Writer (`humanInTheLoopMiddleware`). Children use the same agent.
 - **Tools** (`ts/src/tools/`): read, create, edit and delete files, search, and run commands or background programs inside the workspace.
 - **Notes** (`ts/src/notes.ts`): keeps the objective, changed files, last error and the model's plan pinned to the end of every prompt.
 - **Compaction** (`ts/src/compaction.ts`): swaps older messages for a model-written summary when the prompt nears the 16K context, without deleting them.
-- **Delegate** (`ts/src/subagents.ts`): runs a Reader or Writer child agent on the same loaded model and returns its compact JSON report.
-- **SidecarProvider** (`ts/src/providers/`): renders messages into Qwen's chat format, sends them to the sidecar and parses the reply into an answer or tool call.
+- **Delegate** (`ts/src/subagents.ts`): runs a Reader (read-only tools) or Writer (also create, edit, delete) child agent on the same loaded model and returns its compact JSON report, validated with a zod schema.
+- **SidecarChatModel** (`ts/src/providers/chatModel.ts`): the LangChain chat model the agent calls; converts messages without loss and returns the provider's reply as an `AIMessage` with tool calls.
+- **SidecarProvider** (`ts/src/providers/`): renders messages into Qwen's chat format, sends them to the sidecar and parses the reply into an answer or tool call. Logs reused and prefilled tokens for each call.
 - **ConversationStore** (`ts/src/conversationStore.ts`): appends messages and checkpoints to a digest-checked log and handles resume, rewind and fork.
 - **WorkspaceHistory** (`ts/src/workspaceHistory.ts`): captures and restores the workspace's files as Git trees.
 - **Protocol** (`main.cpp`, `protocol.cpp`): reads one JSON request per line, validates it and writes one JSON reply.
@@ -56,7 +58,8 @@ flowchart TD
   C --> D["Model call"]
   D --> E{"Reply"}
   E -- "tool call" --> F["Guardrails"]
-  F --> G["Run tool"]
+  F --> K["Approval, for changes and programs"]
+  K --> G["Run tool"]
   G --> C
   E -- answer --> H["Finishing checks"]
   H -- problems --> C

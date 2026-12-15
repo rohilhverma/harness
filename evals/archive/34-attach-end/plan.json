@@ -1,0 +1,67 @@
+{
+  "name": "34-attach-end",
+  "description": "Start a ticker with exec, list it with /ps, attach with /attach and observe its end or its ending.",
+  "steps": [
+    {
+      "type": "task",
+      "label": "start the ticker and leave it running",
+      "timeout": 900,
+      "line": "Run scripts/ticker.js with exec and wait_seconds 0 so it is started and left running. Report the process_id and the latest tick you saw, and finish. Do not stop the program.",
+      "verify": [
+        {
+          "kind": "transcriptCount",
+          "regex": "tick [1-9]",
+          "min": 1
+        },
+        {
+          "kind": "transcriptCount",
+          "regex": "Still running",
+          "min": 1,
+          "soft": true
+        }
+      ]
+    },
+    {
+      "type": "command",
+      "label": "ps shows the ticker",
+      "line": "/ps",
+      "verify": [
+        {
+          "kind": "answerContains",
+          "needles": [
+            "ticker.js"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "command",
+      "label": "attach and observe",
+      "line": "/attach p1",
+      "verify": [
+        {
+          "kind": "transcriptCount",
+          "regex": "Attached to p1|has ended",
+          "min": 1
+        },
+        {
+          "kind": "transcriptCount",
+          "regex": "Attached to p1",
+          "min": 1,
+          "soft": true
+        },
+        {
+          "kind": "transcriptCount",
+          "regex": "has ended",
+          "min": 1,
+          "soft": true
+        }
+      ]
+    },
+    {
+      "type": "command",
+      "label": "ps after attach",
+      "line": "/ps"
+    }
+  ]
+}

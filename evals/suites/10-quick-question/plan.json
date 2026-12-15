@@ -1,0 +1,31 @@
+{
+  "name": "10-quick-question",
+  "description": "Question-only turn: answer from the file, no edits.",
+  "steps": [
+    {
+      "type": "task",
+      "label": "answer only",
+      "timeout": 600,
+      "line": "Without changing any file: what port does src/config.js configure, and what is the per-client rate limit (value and unit)? Answer in one sentence.",
+      "verify": [
+        {
+          "kind": "answerContains",
+          "needles": [
+            "8741",
+            "120"
+          ]
+        },
+        {
+          "kind": "transcriptCount",
+          "regex": "edit_file",
+          "exact": 0
+        },
+        {
+          "kind": "transcriptCount",
+          "regex": "create_file",
+          "exact": 0
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "name": "23-edit-recovery-precision",
+  "description": "Two one-line constants wrong in a medium file; two precise ranged edits must land without collateral.",
+  "preflight": [
+    {
+      "args": [
+        "node",
+        "--test"
+      ],
+      "expectExit": 1,
+      "label": "seeded constants fail"
+    }
+  ],
+  "steps": [
+    {
+      "type": "task",
+      "label": "two precise fixes",
+      "timeout": 1500,
+      "line": "test/billing.test.js fails on two constants in src/billing.js: DOMESTIC_VAT must be 0.19 and DISCOUNT_FLOOR_PERCENT must be 7. Read the regions around each constant first, then change ONLY those two lines, nothing else in the file. Run npm test with exec to confirm, and read test/billing.test.js only if you need to. Do not modify the test file or any calc function.",
+      "verify": [
+        {
+          "kind": "nodeTest",
+          "ok": true
+        },
+        {
+          "kind": "fileNotContains",
+          "path": "src/billing.js",
+          "needles": [
+            "DISCOUNT_FLOOR_PERCENT = 5",
+            "DOMESTIC_VAT = 0.18"
+          ]
+        },
+        {
+          "kind": "hashEqualsSeed",
+          "path": "test/billing.test.js",
+          "seed": "test/billing.test.js"
+        }
+      ]
+    }
+  ]
+}

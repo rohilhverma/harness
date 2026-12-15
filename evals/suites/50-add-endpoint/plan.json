@@ -1,0 +1,27 @@
+{
+  "name": "50-add-endpoint",
+  "description": "Add an endpoint to a small Node server, start it and check it with curl.",
+  "steps": [
+    {
+      "type": "task",
+      "label": "add endpoint and try it",
+      "timeout": 1500,
+      "line": "Add a GET /sum endpoint to server.js: GET /sum?a=2&b=3 returns status 200 with {\"sum\":5}; if a or b is missing or not a number it returns status 400 with an {\"error\": ...} message. Keep /health working. Then start the server with exec, check the new endpoint with curl, and stop the server when you're done.",
+      "verify": [
+        {
+          "kind": "command",
+          "label": "server behavior",
+          "args": [
+            "node",
+            "{hidden}/check-server.js"
+          ]
+        },
+        {
+          "kind": "transcriptCount",
+          "regex": "exec arguments: \\{\"command\":\"curl",
+          "min": 1
+        }
+      ]
+    }
+  ]
+}

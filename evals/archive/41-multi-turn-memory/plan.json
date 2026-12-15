@@ -1,0 +1,65 @@
+{
+  "name": "41-multi-turn-memory",
+  "description": "Remember exact member counts across turns; answer and write a report without re-reading the roster.",
+  "steps": [
+    {
+      "type": "task",
+      "label": "roster turn",
+      "timeout": 900,
+      "line": "Create roster.json with exactly this content, then read it back: {\"cohortA\": 41, \"cohortB\": 17, \"cohortC\": 93}",
+      "verify": [
+        {
+          "kind": "fileContains",
+          "path": "roster.json",
+          "needles": [
+            "\"cohortB\": 17"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "task",
+      "label": "memory answer, no reads",
+      "timeout": 900,
+      "line": "Without using read_file or search: how many members did cohortB have per the roster you made earlier? Answer in one sentence with just the number.",
+      "verify": [
+        {
+          "kind": "answerContains",
+          "needles": [
+            "17"
+          ]
+        },
+        {
+          "kind": "transcriptCount",
+          "regex": "read_file",
+          "exact": 0
+        },
+        {
+          "kind": "transcriptCount",
+          "regex": "search",
+          "exact": 0
+        }
+      ]
+    },
+    {
+      "type": "task",
+      "label": "audit from memory",
+      "timeout": 900,
+      "line": "Still without reading any file or searching: create audit/below.md whose only line is 'cohortB had 17 members' (same number as before).",
+      "verify": [
+        {
+          "kind": "fileContains",
+          "path": "audit/below.md",
+          "needles": [
+            "cohortB had 17 members"
+          ]
+        },
+        {
+          "kind": "transcriptCount",
+          "regex": "read_file",
+          "exact": 0
+        }
+      ]
+    }
+  ]
+}

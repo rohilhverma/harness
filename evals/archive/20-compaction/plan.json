@@ -1,0 +1,29 @@
+{
+  "name": "20-compaction",
+  "description": "Cross the compaction threshold mid-task and still finish precisely.",
+  "steps": [
+    {
+      "type": "task",
+      "label": "context-heavy read then precise answer",
+      "timeout": 1500,
+      "line": "First read logs/ledger.csv in full — it is large, so page through every part of it with read_file until next_line says you are done. Also read config/settings.txt in full. Do not write anything yet. After you have read everything, create analysis/report.md with exactly three lines: first 'Ledger rows: 580', then 'Urgent: 73', then 'Settings: 60', each counting what you just read. Then, to confirm your counts are right before finishing, read logs/ledger.csv in full once more and verify line 'Urgent: 73' matches. Then finish.",
+      "verify": [
+        {
+          "kind": "fileContains",
+          "path": "analysis/report.md",
+          "needles": [
+            "Ledger rows: 580",
+            "Urgent: 73",
+            "Settings: 60"
+          ]
+        },
+        {
+          "kind": "transcriptCount",
+          "regex": "Compacted context: about",
+          "min": 1,
+          "soft": true
+        }
+      ]
+    }
+  ]
+}

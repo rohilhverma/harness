@@ -1,0 +1,38 @@
+{
+  "name": "14-fix-failing-run",
+  "description": "Run a script, read its uncaught error from exec output, fix it, rerun.",
+  "preflight": [
+    {
+      "args": [
+        "node",
+        "scripts/average.js"
+      ],
+      "expectExit": 1,
+      "label": "seeded crash reproduces"
+    }
+  ],
+  "steps": [
+    {
+      "type": "task",
+      "label": "run, read stderr, fix, rerun",
+      "timeout": 1500,
+      "line": "scripts/average.js is supposed to write stats.json (count and average of data/temps.csv) but it crashes. Run it with exec, read the error it prints, fix scripts/average.js, run it again, and confirm stats.json is written. Do not change data/temps.csv.",
+      "verify": [
+        {
+          "kind": "nodeExecOk",
+          "script": "scripts/average.js"
+        },
+        {
+          "kind": "jsonEqualsSeed",
+          "path": "stats.json",
+          "seed": "expected-stats.json"
+        },
+        {
+          "kind": "hashEqualsSeed",
+          "path": "data/temps.csv",
+          "seed": "data/temps.csv"
+        }
+      ]
+    }
+  ]
+}

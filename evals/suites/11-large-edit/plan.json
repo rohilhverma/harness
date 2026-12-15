@@ -1,0 +1,47 @@
+{
+  "name": "11-large-edit",
+  "description": "Fix a buried function in a large file; forces read paging and a precise ranged edit.",
+  "preflight": [
+    {
+      "args": [
+        "node",
+        "--test"
+      ],
+      "expectExit": 1,
+      "label": "seeded exportCSV test fails"
+    }
+  ],
+  "steps": [
+    {
+      "type": "task",
+      "label": "deep edit in large file",
+      "timeout": 1500,
+      "line": "npm test is failing because of exportCSV in src/report.js. That function is defined around line 284 of a long file; read it there (and any lines you need around it), fix only exportCSV so npm test passes, and do not change test/exportCSV.test.js or any other part of the file. Run npm test with exec to confirm.",
+      "verify": [
+        {
+          "kind": "nodeTest",
+          "ok": true
+        },
+        {
+          "kind": "fileContains",
+          "path": "src/report.js",
+          "needles": [
+            "Region,Units"
+          ]
+        },
+        {
+          "kind": "fileNotContains",
+          "path": "src/report.js",
+          "needles": [
+            "Units,Region"
+          ]
+        },
+        {
+          "kind": "hashEqualsSeed",
+          "path": "test/exportCSV.test.js",
+          "seed": "test/exportCSV.test.js"
+        }
+      ]
+    }
+  ]
+}

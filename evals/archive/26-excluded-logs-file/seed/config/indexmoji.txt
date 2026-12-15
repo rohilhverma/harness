@@ -1,0 +1,1 @@
+Reads live outside logs/ as a positive control.

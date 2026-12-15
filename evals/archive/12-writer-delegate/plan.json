@@ -1,0 +1,32 @@
+{
+  "name": "12-writer-delegate",
+  "description": "Delegate creation to a Writer subagent, then verify the subagent's output personally.",
+  "steps": [
+    {
+      "type": "task",
+      "label": "delegate writer then verify",
+      "timeout": 1500,
+      "line": "Use a Writer subagent (the delegate tool, profile writer) to create sites/badge.html following spec/badge.md exactly. When it finishes, read sites/badge.html yourself and state clearly whether it meets all four spec points.",
+      "verify": [
+        {
+          "kind": "fileExists",
+          "path": "sites/badge.html"
+        },
+        {
+          "kind": "fileContains",
+          "path": "sites/badge.html",
+          "needles": [
+            "<!doctype html>",
+            "<title>Badge</title>",
+            "VERIFIED"
+          ]
+        },
+        {
+          "kind": "transcriptCount",
+          "regex": "subagent writer",
+          "min": 1
+        }
+      ]
+    }
+  ]
+}

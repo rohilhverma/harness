@@ -1,0 +1,43 @@
+{
+  "name": "28-budget-heavy-scoped",
+  "description": "Six small artifacts created one per turn; must complete inside the call budget.",
+  "steps": [
+    {
+      "type": "task",
+      "label": "six artifacts then one report",
+      "timeout": 1800,
+      "line": "For each of six names (alpha, bravo, charlie, delta, echo, foxtrot): create units/<name>.json with exactly the content {\"name\": \"<name>\", \"turns\": 1} and read it back to confirm. After all six, create manifest.json listing each path in the same order as that list. Work efficiently: no more than one create and one read per file.",
+      "verify": [
+        {
+          "kind": "fileExists",
+          "path": "units/alpha.json"
+        },
+        {
+          "kind": "fileExists",
+          "path": "units/foxtrot.json"
+        },
+        {
+          "kind": "fileContains",
+          "path": "units/bravo.json",
+          "needles": [
+            "\"name\": \"bravo\""
+          ]
+        },
+        {
+          "kind": "fileContains",
+          "path": "manifest.json",
+          "needles": [
+            "units/charlie.json",
+            "units/echo.json"
+          ]
+        },
+        {
+          "kind": "transcriptCount",
+          "regex": "budget exhausted",
+          "exact": 0,
+          "soft": true
+        }
+      ]
+    }
+  ]
+}

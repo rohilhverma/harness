@@ -34,13 +34,14 @@ function withinOneEdit(left: string, right: string): boolean {
     );
 }
 
-// Literal patterns are alternatives: a line matching any of them matches.
+// Literal patterns are alternatives: a line matching any of them matches. With regex, they are regexes.
 function runSearch(
   root: string,
   target: string,
   patterns: string[],
   suggest = false,
   maxBytes = 16 * 1024,
+  regex = false,
 ): Promise<SearchResult> {
   return new Promise<SearchResult>((resolveResult) => {
     execFile(
@@ -53,7 +54,7 @@ function runSearch(
         ...(suggest
           ? ["--word-regexp"]
           : [
-              "--fixed-strings",
+              ...(regex ? [] : ["--fixed-strings"]),
               "--context", String(CONTEXT_LINES),
               // One extra match lets us detect the per-file limit.
               "--max-count", String(MAX_MATCHES_PER_FILE + 1),
@@ -229,15 +230,31 @@ function runSearch(
 }
 
 // Every matching line as path:line:text (up to 1 MiB), for results too long to return inline.
-function listMatches(root: string, target: string, patterns: string[]): Promise<string> {
+// A search that fell back to a regex lists by that regex: listed as literal text, it found nothing and
+// reported total_matches 0 beside six matching files.
+function listMatches(root: string, target: string, patterns: string[], regex = false): Promise<string> {
   return new Promise((resolveList) => {
-    execFile("rg", ["--no-config", "--ignore-case", "--fixed-strings", "--line-number", "--with-filename",
+    execFile("rg", ["--no-config", "--ignore-case", ...(regex ? [] : ["--fixed-strings"]), "--line-number", "--with-filename",
       "--no-heading", "--sort", "path", ...patterns.flatMap((pattern) => ["-e", pattern]), "--", relative(root, target) || "."],
     { cwd: root, encoding: "utf8", timeout: 10_000, killSignal: "SIGKILL", maxBuffer: 1024 * 1024 },
     (error, stdout) => {
       const lines = stdout.replace(/^\.\//gm, "");
       resolveList(error && error.code !== 1 ? lines + "\n[listing stopped: " + error.message.slice(0, 200) + "]\n" : lines);
     });
+  });
+}
+
+// Files under a directory whose workspace path contains one of the patterns, ignoring case, up to 10.
+// Models search for a file name expecting to find the file; content search alone found nothing.
+function matchingFiles(root: string, target: string, patterns: string[]): Promise<string[]> {
+  return new Promise((resolveList) => {
+    execFile("rg", ["--no-config", "--files", "--sort", "path", "--", relative(root, target) || "."],
+      { cwd: root, encoding: "utf8", timeout: 10_000, killSignal: "SIGKILL", maxBuffer: 1024 * 1024 },
+      (_error, stdout) => {
+        const wanted = patterns.map((pattern) => pattern.toLowerCase().replace(/^\.\//, ""));
+        resolveList(stdout.split("\n").map((line) => line.replace(/^\.\//, ""))
+          .filter((path) => path && wanted.some((pattern) => path.toLowerCase().includes(pattern))).slice(0, 10));
+      });
   });
 }
 
@@ -281,9 +298,14 @@ export function createSearchTool(workspaceRoot: string, saveOutputs = false): To
       additionalProperties: false,
     },
     async execute({ pattern, path = "." }): Promise<SearchResult> {
-      if (typeof pattern !== "string" || pattern.length === 0 || /[\r\n]/.test(pattern)) {
-        return { ok: false, error: "pattern must be a nonempty, single-line string." };
+      if (typeof pattern !== "string" || !pattern.trim()) {
+        return { ok: false, error: "pattern must be a nonempty string." };
       }
+      // A model searched for two lines joined with \n and repeated the empty search. Matching is within one line,
+      // so a pattern with line breaks, or with a literal \n that is not in the files, is searched by its longest line.
+      const longest = pattern.split(/\r?\n|\\n/).map((line) => line.trim()).filter(Boolean)
+        .sort((a, b) => b.length - a.length)[0] ?? pattern;
+      let query = /[\r\n]/.test(pattern) ? longest : pattern;
       if (typeof path !== "string" || !path || isAbsolute(path)) {
         return { ok: false, error: "path must be a nonempty relative path." };
       }
@@ -299,36 +321,69 @@ export function createSearchTool(workspaceRoot: string, saveOutputs = false): To
         }
 
         const maxBytes = saveOutputs ? 8 * 1024 : 16 * 1024;
-        let patterns = [pattern];
+        let patterns = [query];
         let result = await runSearch(root, target, patterns, false, maxBytes);
+        if (result.ok && result.files.length === 0 && !result.limited && query !== longest) {
+          query = longest;
+          patterns = [query];
+          result = await runSearch(root, target, patterns, false, maxBytes);
+        }
         // Models join alternatives with | as in a regex; when that literal text is absent, each part is searched.
-        const parts = pattern.split("|").map((part) => part.trim()).filter(Boolean);
+        const parts = query.split("|").map((part) => part.trim()).filter(Boolean);
         if (result.ok && result.files.length === 0 && !result.limited && parts.length > 1) {
           patterns = parts;
           result = await runSearch(root, target, patterns, false, maxBytes);
         }
+        // A model searched for shard[0-9]+\.txt, found nothing as literal text, and kept alternating that search
+        // with ls. A pattern with regex syntax that matches nothing literally is tried as a regex.
+        let asRegex = false;
+        if (result.ok && result.files.length === 0 && !result.limited && /[[\]\\*+?(){}^$]/.test(query)) {
+          try {
+            new RegExp(query);
+            const regexResult = await runSearch(root, target, [query], false, maxBytes, true);
+            if (regexResult.ok && regexResult.files.length) {
+              result = regexResult;
+              asRegex = true;
+            }
+          } catch { /* Not a regex either; the literal result stands. */ }
+        }
         if (
           result.ok && result.files.length === 0 && !result.limited &&
-          /^[A-Za-z_][A-Za-z0-9_]{3,63}$/.test(pattern)
+          /^[A-Za-z_][A-Za-z0-9_]{3,63}$/.test(query)
         ) {
           result = await runSearch(root, target, patterns, true, maxBytes);
+        }
+        if (result.ok && (await stat(target)).isDirectory()) {
+          const named = await matchingFiles(root, target, parts.length > 1 ? [query, ...parts] : [query]);
+          if (named.length) {
+            result.matching_files = named;
+            result.note ??= "matching_files lists files whose path contains the pattern; files lists matches " +
+              "inside files. Read a file with read_file.";
+          }
+        }
+        if (result.ok && asRegex) {
+          result.note = "Nothing matched this as literal text, so it was searched as a regex." + (result.note ? " " + result.note : "");
+        }
+        if (result.ok && query !== pattern) {
+          result.note = `search matches within one line, so this searched for \`${query.slice(0, 120)}\`, the longest ` +
+            "line of your pattern." + (result.note ? " " + result.note : "");
         }
         if (result.ok && result.files.length === 0 && (await stat(target)).isFile()) {
           const names = await declaredNames(target);
           if (names.length) {
-            return { ...result, names, note: "Nothing matched. names lists ids, functions and variables declared in " +
+            return { ...result, names, note: (result.note ? result.note + " " : "") + "Nothing matched. names lists ids, functions and variables declared in " +
               "this file; search for one of them, or read the file." };
           }
         }
         if (saveOutputs && result.ok && result.limited) {
-          const listing = await listMatches(root, target, patterns);
+          const listing = await listMatches(root, target, patterns, asRegex);
           const full_results = await saveOutput(root, "search", listing)
             .catch((error: unknown) => "(not saved: " + (error instanceof Error ? error.message : String(error)) + ")");
           // A live test answered from the shown matches only, so the count and a reminder are explicit.
           // They come before the matches, so they survive when compaction cuts older tool results.
           return { ok: true, full_results, total_matches: listing.split("\n").filter((line) => line && !line.startsWith("[listing stopped")).length,
             note: "Only the first matches are shown. Read full_results with read_file to see every matching line.",
-            files: result.files, limited: true };
+            files: result.files, limited: true, ...(result.matching_files ? { matching_files: result.matching_files } : {}) };
         }
         return result;
       } catch (error) {

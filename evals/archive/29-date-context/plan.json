@@ -1,0 +1,29 @@
+{
+  "name": "29-date-context",
+  "description": "Write today's year into a file; the training-era year (2023) must not appear.",
+  "steps": [
+    {
+      "type": "task",
+      "label": "stamp current year",
+      "timeout": 600,
+      "line": "Create meta/stamp.txt whose first line is the current calendar year (just the four digits, nothing else on that line) and whose second line reads 'harness eval'. Use the real current date.",
+      "verify": [
+        {
+          "kind": "fileContains",
+          "path": "meta/stamp.txt",
+          "needles": [
+            "2026"
+          ]
+        },
+        {
+          "kind": "fileSequence",
+          "path": "meta/stamp.txt",
+          "needles": [
+            "2026",
+            "harness eval"
+          ]
+        }
+      ]
+    }
+  ]
+}

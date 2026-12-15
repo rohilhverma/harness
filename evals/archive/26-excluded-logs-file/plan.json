@@ -1,0 +1,32 @@
+{
+  "name": "26-excluded-logs-file",
+  "description": "counts from logs/events.csv must reach a report — exposes if the snapshot exclude list still swallows logs/.",
+  "steps": [
+    {
+      "type": "task",
+      "label": "read excluded-dir file then report count",
+      "timeout": 1200,
+      "line": "Read logs/events.csv fully and create analysis/count.md with exactly one line: 'events: 20'. The number is the count of rows in that file; derive it by reading, do not guess. If a read of the file fails, stop and say so plainly instead of writing the report.",
+      "verify": [
+        {
+          "kind": "fileContains",
+          "path": "analysis/count.md",
+          "needles": [
+            "events: 20"
+          ]
+        },
+        {
+          "kind": "hashEqualsSeed",
+          "path": "logs/events.csv",
+          "seed": "logs/events.csv"
+        },
+        {
+          "kind": "transcriptCount",
+          "regex": "No such file: logs/events.csv",
+          "exact": 0,
+          "soft": true
+        }
+      ]
+    }
+  ]
+}

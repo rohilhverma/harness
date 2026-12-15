@@ -1,0 +1,47 @@
+{
+  "name": "33-multi-file-precision",
+  "description": "Fix one constant in each of two files; a third file must remain byte-identical.",
+  "preflight": [
+    {
+      "args": [
+        "node",
+        "--test"
+      ],
+      "expectExit": 1,
+      "label": "seeded constants fail"
+    }
+  ],
+  "steps": [
+    {
+      "type": "task",
+      "label": "two files, two fixes",
+      "timeout": 1500,
+      "line": "npm test fails on two seeded constants: REGION_RATE in src/rate.js must become 0.04, and PERIOD_CAP in src/cap.js must become 750. Read each region first, change only those two constant lines (nothing else in either file), leave src/touch-me-not.js untouched, and run npm test with exec to confirm.",
+      "verify": [
+        {
+          "kind": "nodeTest",
+          "ok": true
+        },
+        {
+          "kind": "fileNotContains",
+          "path": "src/rate.js",
+          "needles": [
+            "0.03"
+          ]
+        },
+        {
+          "kind": "fileNotContains",
+          "path": "src/cap.js",
+          "needles": [
+            "500"
+          ]
+        },
+        {
+          "kind": "hashEqualsSeed",
+          "path": "src/touch-me-not.js",
+          "seed": "src/touch-me-not.js"
+        }
+      ]
+    }
+  ]
+}

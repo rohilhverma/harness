@@ -25,27 +25,60 @@ export const UPDATE_NOTES_TOOL: ToolDefinition = {
     additionalProperties: false,
   },
   async execute(args) {
-    const problem = notesProblem(normalizeNotes(args));
+    const shortened: string[] = [];
+    const problem = notesProblem(normalizeNotes(args, shortened));
     if (problem) throw new Error(problem);
-    return { ok: true };
+    return shortened.length ? { ok: true, note: "Shortened " + shortened.join(", ") + " to the length limit; " +
+      "the notes show the shortened text." } : { ok: true };
   },
 };
 
 // The notes with facts or next that the model put inside a plan item moved to the top level, where
 // they belong: facts are added to the top-level ones, and a top-level next wins over an item's.
+// A step over 120 characters or a fact over 160 is cut to the limit instead of rejected, since a
+// small model repeats a rejected call unchanged; `shortened` collects their names.
 // Validation and the notes shown both use this.
-export function normalizeNotes(args: Record<string, unknown>): Record<string, unknown> {
+function normalizeNotes(args: Record<string, unknown>, shortened: string[] = []): Record<string, unknown> {
   if (!Array.isArray(args.plan)) return args;
+  const cut = (value: unknown, limit: number, name: string) => {
+    if (typeof value !== "string" || value.length <= limit) return value;
+    shortened.push(name);
+    return value.slice(0, limit - 1) + "…";
+  };
   const notes: Record<string, unknown> = { ...args };
-  notes.plan = args.plan.map((item: unknown) => {
+  notes.plan = args.plan.map((item: unknown, index) => {
     if (!item || typeof item !== "object" || Array.isArray(item)) return item;
     const { facts, next, ...kept } = item as Record<string, unknown>;
     if (facts !== undefined) {
       notes.facts = Array.isArray(notes.facts) && Array.isArray(facts) ? [...notes.facts, ...facts] : notes.facts ?? facts;
     }
     if (next !== undefined) notes.next ??= next;
-    return kept;
+    return "step" in kept ? { ...kept, step: cut(kept.step, 120, `plan[${index}].step`) } : kept;
   });
+  if (Array.isArray(notes.facts)) notes.facts = notes.facts.map((fact, index) => cut(fact, 160, `facts[${index}]`));
+  // Notes 13 characters over the whole-call limit were re-sent unchanged three times, so a call over 800
+  // characters is shortened the same way: the longest done step first, then the longest other step or
+  // fact, each by what is still over, but to no fewer than 40 characters.
+  for (let round = 0; round < 20; round++) {
+    const over = JSON.stringify(notes).length - 800;
+    if (over <= 0) break;
+    const texts: { name: string; value: string; done: boolean; set: (value: string) => void }[] = [];
+    (notes.plan as unknown[]).forEach((item, index) => {
+      const entry = item as Record<string, unknown> | null;
+      if (entry && typeof entry === "object" && typeof entry.step === "string") texts.push({ name: `plan[${index}].step`,
+        value: entry.step, done: entry.status === "done", set: (value) => { (notes.plan as unknown[])[index] = { ...entry, step: value }; } });
+    });
+    if (Array.isArray(notes.facts)) (notes.facts as unknown[]).forEach((fact, index) => {
+      if (typeof fact === "string") texts.push({ name: `facts[${index}]`, value: fact, done: false,
+        set: (value) => { (notes.facts as unknown[])[index] = value; } });
+    });
+    const longest = (pool: typeof texts) => pool.filter((text) => text.value.length > 40)
+      .sort((a, b) => b.value.length - a.value.length)[0];
+    const target = longest(texts.filter((text) => text.done)) ?? longest(texts);
+    if (!target) break;
+    target.set(target.value.slice(0, Math.max(40, target.value.length - over - 1) - 1) + "…");
+    if (!shortened.includes(target.name)) shortened.push(target.name);
+  }
   return notes;
 }
 
@@ -112,8 +145,12 @@ export function notesMessage(messages: Message[], workspace?: string,
     // Tools only take relative paths, so without this the model cannot tell the user where files are.
     ...(workspace ? ["Workspace: " + workspace + " (a folder on the user's computer; tool paths are relative " +
       "to it, and the user can open or run files there)"] : []),
-    "Objective: " + short(messages[objective]!.content, 250),
-    ...(objective !== request ? ["Latest message: " + short(messages[request]!.content, 250)] : [])];
+    // Without it the model took its training-era year for the current one and searched the workspace for it.
+    "Today: " + new Date().toLocaleDateString("en-CA") + " (the user's local date)",
+    // The whole request: cut to 250 characters, a 7B model followed the cut text, which often lost the
+    // deliverable named at the end ("…and create analysis/tally.md"). 2000 bounds a pasted document.
+    "Objective: " + short(messages[objective]!.content, 2000),
+    ...(objective !== request ? ["Latest message: " + short(messages[request]!.content, 2000)] : [])];
   const saved = messages.slice().reverse().find((message) => call(message)?.name === "update_notes" && result(message)?.ok === true);
   if (saved) {
     const { plan, facts = [], next } = normalizeNotes(JSON.parse(call(saved)!.arguments)) as

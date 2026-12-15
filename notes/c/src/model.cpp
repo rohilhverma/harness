@@ -158,19 +158,68 @@ GenerationResult Inference::generate(const std::vector<PromptSegment>& prompt, i
     }
     llama_sampler_chain_add(sampler.get(), llama_sampler_init_logit_bias(
         llama_vocab_n_tokens(vocab), static_cast<int32_t>(banned.size()), banned.data()));
-    // The grammar comes next, so the other samplers only see tokens it allows.
+    // The grammar is a separate sampler. Applied to the whole vocabulary at every step it cut generation from
+    // about 13 to about 4 tokens/s, so a token is sampled first and only checked against the grammar; a
+    // rejected token is resampled from the tokens the grammar allows. Both give the same distribution.
+    std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)> constrained(nullptr, llama_sampler_free);
     if (!grammar.text.empty()) {
         std::vector<const char*> patterns;
         for (const auto& trigger : grammar.triggers) {
             patterns.push_back(trigger.c_str());
         }
-        auto* constrained = llama_sampler_init_grammar_lazy_patterns(
-            vocab, grammar.text.c_str(), "root", patterns.data(), patterns.size(), nullptr, 0);
+        constrained.reset(llama_sampler_init_grammar_lazy_patterns(
+            vocab, grammar.text.c_str(), "root", patterns.data(), patterns.size(), nullptr, 0));
         if (!constrained) {
             throw std::invalid_argument("The grammar could not be parsed.");
         }
-        llama_sampler_chain_add(sampler.get(), constrained);
     }
+    const int n_vocab = llama_vocab_n_tokens(vocab);
+    std::vector<llama_token_data> candidates(n_vocab);
+    const auto fill = [&]() {
+        const float* logits = llama_get_logits_ith(context.get(), -1);
+        for (llama_token id = 0; id < n_vocab; ++id) {
+            candidates[id] = {id, logits[id], 0.0f};
+        }
+        return llama_token_data_array{candidates.data(), candidates.size(), -1, false};
+    };
+    const auto sample = [&]() {
+        auto pool = fill();
+        llama_sampler_apply(sampler.get(), &pool);
+        llama_token token = pool.data[pool.selected].id;
+        if (constrained) {
+            llama_token_data single{token, 1.0f, 0.0f};
+            llama_token_data_array check{&single, 1, -1, false};
+            llama_sampler_apply(constrained.get(), &check);
+            if (std::isinf(single.logit) && single.logit < 0) {
+                // A rejected token is resampled from the 64 likeliest tokens the grammar allows; only when it
+                // allows none of them is the whole vocabulary checked. At the harness's temperature of 0.2 the
+                // rest of the vocabulary carries almost no probability, and checking all of it cost ~160 ms.
+                pool = fill();
+                const std::size_t top = std::min<std::size_t>(64, pool.size);
+                std::partial_sort(pool.data, pool.data + top, pool.data + pool.size,
+                    [](const llama_token_data& a, const llama_token_data& b) { return a.logit > b.logit; });
+                std::vector<llama_token_data> likely(pool.data, pool.data + top);
+                // Not marked sorted: the grammar sets rejected tokens, the likeliest among them, to -inf, and a
+                // sampler told the array is sorted takes the first logit as the largest and picks it anyway.
+                llama_token_data_array narrow{likely.data(), likely.size(), -1, false};
+                llama_sampler_apply(constrained.get(), &narrow);
+                const bool allowed = std::any_of(likely.begin(), likely.end(),
+                    [](const llama_token_data& candidate) { return !std::isinf(candidate.logit); });
+                if (allowed) {
+                    llama_sampler_apply(sampler.get(), &narrow);
+                    token = narrow.data[narrow.selected].id;
+                } else {
+                    pool = fill();
+                    llama_sampler_apply(constrained.get(), &pool);
+                    llama_sampler_apply(sampler.get(), &pool);
+                    token = pool.data[pool.selected].id;
+                }
+            }
+            llama_sampler_accept(constrained.get(), token);
+        }
+        llama_sampler_accept(sampler.get(), token);
+        return token;
+    };
     if (temperature == 0) {
         llama_sampler_chain_add(sampler.get(), llama_sampler_init_greedy());
     } else {
@@ -189,9 +238,14 @@ GenerationResult Inference::generate(const std::vector<PromptSegment>& prompt, i
     batch.seq_id = &sequence_ids;
     batch.logits = &request_logits;
     const auto generation_started = std::chrono::steady_clock::now();
+    std::int64_t sample_us = 0;
     std::string piece(128, '\0');
     while (result.generated_tokens < max_tokens) {
-        llama_token token = llama_sampler_sample(sampler.get(), context.get(), -1);
+        llama_synchronize(context.get());
+        const auto sample_started = std::chrono::steady_clock::now();
+        llama_token token = sample();
+        sample_us += std::chrono::duration_cast<std::chrono::microseconds>(
+            std::chrono::steady_clock::now() - sample_started).count();
         ++result.generated_tokens;
         if (llama_vocab_is_eog(vocab, token)) {
             result.completion_reason = "eog";
@@ -230,7 +284,8 @@ GenerationResult Inference::generate(const std::vector<PromptSegment>& prompt, i
               << " prefilled=" << result.prefilled_tokens
               << " generated=" << result.generated_tokens
               << " evaluated=" << result.evaluated_tokens
-              << " reason=" << result.completion_reason << '\n';
+              << " reason=" << result.completion_reason
+              << " sample_ms=" << sample_us / 1000 << '\n';
     return result;
 } catch (...) {
     std::cerr << "[sidecar] generation failed; clearing cached state\n";

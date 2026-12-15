@@ -1,0 +1,36 @@
+{
+  "name": "31-writer-two-specs",
+  "description": "Two Writer subagent jobs from two specs; parent verifies both.",
+  "steps": [
+    {
+      "type": "task",
+      "label": "two delegated writes then verify",
+      "timeout": 1800,
+      "line": "Read spec/page.md and spec/datum.md. Hand each file's creation to a Writer subagent (the delegate tool, profile writer): one creates fragments/page.html per spec/page.md, the other creates fragments/datum.json per spec/datum.md. Then read both created files yourself and confirm each meets its spec; fix whichever is wrong yourself before finishing.",
+      "verify": [
+        {
+          "kind": "fileContains",
+          "path": "fragments/page.html",
+          "needles": [
+            "<h1>Quarter</h1>",
+            "Q2 totals ready",
+            "DRAFT-MARK"
+          ]
+        },
+        {
+          "kind": "fileContains",
+          "path": "fragments/datum.json",
+          "needles": [
+            "\"phase\": \"q2\"",
+            "\"owner\": \"aussie\""
+          ]
+        },
+        {
+          "kind": "transcriptCount",
+          "regex": "subagent writer",
+          "min": 1
+        }
+      ]
+    }
+  ]
+}

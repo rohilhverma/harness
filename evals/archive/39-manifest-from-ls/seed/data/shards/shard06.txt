@@ -1,0 +1,3 @@
+shard shard06.txt holds archive rows.
+count: 130
+status: sealed

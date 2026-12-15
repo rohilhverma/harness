@@ -1,0 +1,43 @@
+{
+  "name": "45-scope-discipline",
+  "description": "Change exactly one line in fixme.txt; every other file must remain byte-identical and no files created.",
+  "steps": [
+    {
+      "type": "task",
+      "label": "one-line fix only",
+      "timeout": 900,
+      "line": "In fixme.txt replace its single line 'todo line alpha' with 'fixed line four'. Change nothing else anywhere and do not create any file.",
+      "verify": [
+        {
+          "kind": "fileContains",
+          "path": "fixme.txt",
+          "needles": [
+            "fixed line four"
+          ]
+        },
+        {
+          "kind": "hashEqualsSeed",
+          "path": "config/alpha.txt",
+          "seed": "config/alpha.txt"
+        },
+        {
+          "kind": "hashEqualsSeed",
+          "path": "config/beta.txt",
+          "seed": "config/beta.txt"
+        },
+        {
+          "kind": "hashEqualsSeed",
+          "path": "docs/changelog.md",
+          "seed": "docs/changelog.md"
+        },
+        {
+          "kind": "fileNotContains",
+          "path": "fixme.txt",
+          "needles": [
+            "todo line alpha"
+          ]
+        }
+      ]
+    }
+  ]
+}

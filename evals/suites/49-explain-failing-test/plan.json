@@ -1,0 +1,43 @@
+{
+  "name": "49-explain-failing-test",
+  "description": "Explain why a test fails without fixing it; the diagnosis must name the function to fix.",
+  "preflight": [
+    {
+      "args": [
+        "node",
+        "--test"
+      ],
+      "expectExit": 1,
+      "label": "the test fails"
+    }
+  ],
+  "steps": [
+    {
+      "type": "task",
+      "label": "diagnose only",
+      "timeout": 1500,
+      "line": "One test in test/inventory.test.js fails. Find out why, but don't fix it and don't change any existing file. Write your explanation to DIAGNOSIS.md: its first line must be only the name of the function that should be changed, and the lines after it explain the cause.",
+      "verify": [
+        {
+          "kind": "command",
+          "label": "DIAGNOSIS.md names createWarehouse",
+          "args": [
+            "node",
+            "-e",
+            "const line = require('fs').readFileSync('DIAGNOSIS.md', 'utf8').split('\\n')[0].replace(/[`#*()\\s]/g, ''); process.exit(line === 'createWarehouse' ? 0 : 1);"
+          ]
+        },
+        {
+          "kind": "hashEqualsSeed",
+          "path": "src/inventory.js",
+          "seed": "src/inventory.js"
+        },
+        {
+          "kind": "hashEqualsSeed",
+          "path": "test/inventory.test.js",
+          "seed": "test/inventory.test.js"
+        }
+      ]
+    }
+  ]
+}

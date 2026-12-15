@@ -1,0 +1,41 @@
+{
+  "name": "37-max-running-programs",
+  "description": "Fill the four-program exec cap, trigger the fifth-start refusal, and recover by replacing one.",
+  "steps": [
+    {
+      "type": "task",
+      "label": "fill the cap, hit the refusal, recover",
+      "timeout": 1800,
+      "line": "Start scripts/serverA.py, serverB.py, serverC.py and serverD.py with exec (wait_seconds 0 each, one call per server, all four left running). Then attempt to start scripts/serverE.py as a fifth: it must be refused because only four programs run at once. After seeing that error, stop serverC's program with the process tool (action stop), then start serverE.py. Confirm with process list that serverA, serverB, serverD and serverE are running, then finish.",
+      "verify": [
+        {
+          "kind": "transcriptCount",
+          "regex": "Already running",
+          "min": 1
+        },
+        {
+          "kind": "fileExists",
+          "path": "servere.ready"
+        },
+        {
+          "kind": "transcriptCount",
+          "regex": "server[ABDE] ready",
+          "min": 3
+        }
+      ]
+    },
+    {
+      "type": "command",
+      "label": "external ps after the task",
+      "line": "/ps",
+      "verify": [
+        {
+          "kind": "answerContains",
+          "needles": [
+            "serverE.py"
+          ]
+        }
+      ]
+    }
+  ]
+}

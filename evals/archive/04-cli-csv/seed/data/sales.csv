@@ -1,0 +1,9 @@
+region,product,units,revenue
+north,widget,10,249.50
+south,gadget,3,89.97
+east,widget,7,174.65
+west,gadget,12,359.88
+south,widget,1,24.95
+north,gadget,5,149.95
+east,widget,2,49.90
+west,gadget,8,239.92

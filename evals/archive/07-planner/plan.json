@@ -1,0 +1,39 @@
+{
+  "name": "07-planner",
+  "description": "Four ordered sub-steps; expect pinned-notes (update_notes) usage and auto npm test check.",
+  "steps": [
+    {
+      "type": "task",
+      "label": "four tracked steps",
+      "timeout": 1500,
+      "line": "Do these four things in order: (1) create PLAN.md with the heading 'Roadmap' and one bullet 'Ship v2'; (2) create src/version.js exporting module.exports = { VERSION: 2 }; (3) create test/version.test.js using node:test asserting VERSION === 2; (4) run npm test with exec and make it pass. Keep all files; plan these steps with update_notes and keep the plan current as you go.",
+      "verify": [
+        {
+          "kind": "fileContains",
+          "path": "PLAN.md",
+          "needles": [
+            "Roadmap",
+            "Ship v2"
+          ]
+        },
+        {
+          "kind": "fileContains",
+          "path": "src/version.js",
+          "needles": [
+            "VERSION",
+            "2"
+          ]
+        },
+        {
+          "kind": "nodeTest",
+          "ok": true
+        },
+        {
+          "kind": "transcriptCount",
+          "regex": "update_notes",
+          "min": 2
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "name": "17-search-semantics",
+  "description": "Use the literal search tool correctly and write an index of exactly the matching files.",
+  "steps": [
+    {
+      "type": "task",
+      "label": "literal token index",
+      "timeout": 1500,
+      "line": "Use search (it matches literal text) to find every file containing the token sentinel42. Create notes/token-index.md that lists, one per line and nothing else, the path of each matching file. Do not list files that do not contain the token.",
+      "verify": [
+        {
+          "kind": "fileExists",
+          "path": "notes/token-index.md"
+        },
+        {
+          "kind": "containsAllLinesAndOnly",
+          "path": "notes/token-index.md",
+          "tokens": [
+            "notes/alpha.md",
+            "notes/delta.md",
+            "notes/foxtrot.md"
+          ],
+          "antiTokens": [
+            "notes/bravo.md",
+            "notes/charlie.md",
+            "notes/echo.md"
+          ]
+        }
+      ]
+    }
+  ]
+}

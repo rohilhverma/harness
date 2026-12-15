@@ -1,0 +1,40 @@
+{
+  "name": "24-create-exists-recovery",
+  "description": "Fully rewrite an existing config through delete → create; EEXIST must be pointed at recovery, not churned.",
+  "steps": [
+    {
+      "type": "task",
+      "label": "delete then recreate stale config",
+      "timeout": 1200,
+      "line": "config/beta.txt is stale and must be fully rewritten. Read it, then delete it with delete_file, then create it again with create_file containing exactly two lines: 'NEW: features beta enabled with streaming poller' and 'NEW: legacy poller removed'. Use that delete-then-recreate route explicitly (do not use edit_file for this). config/alpha.txt must not change.",
+      "verify": [
+        {
+          "kind": "fileContains",
+          "path": "config/beta.txt",
+          "needles": [
+            "NEW: features beta enabled with streaming poller",
+            "NEW: legacy poller removed"
+          ]
+        },
+        {
+          "kind": "fileNotContains",
+          "path": "config/beta.txt",
+          "needles": [
+            "OLD",
+            "legacy poller\nNEW"
+          ]
+        },
+        {
+          "kind": "hashEqualsSeed",
+          "path": "config/alpha.txt",
+          "seed": "config/alpha.txt"
+        },
+        {
+          "kind": "transcriptCount",
+          "regex": "delete_file",
+          "min": 1
+        }
+      ]
+    }
+  ]
+}

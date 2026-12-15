@@ -2,23 +2,27 @@ import { appendFileSync, existsSync, mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { Agent, AgentLimitError } from "./agent.js";
-import { DEFAULT_SYSTEM_PROMPT, LEGACY_SYSTEM_PROMPT, DELEGATING_SYSTEM_PROMPT } from "./src/prompts.js";
+import { SYSTEM_PROMPT } from "./src/prompts.js";
 import { CONTEXT_TOKENS, SidecarProvider } from "./src/providers/sidecar.js";
 import { ConversationMemory } from "./src/interfaces.js";
-import type { ToolDefinition } from "./src/interfaces.js";
+import type { ApprovalDecision, ToolDefinition } from "./src/interfaces.js";
 import { createSubagentTool, SUBAGENT_TOOL } from "./src/subagents.js";
-import { ConversationStore } from "./src/conversationStore.js";
+import { UPDATE_NOTES_TOOL } from "./src/notes.js";
+import { ConversationStore, diskUsage } from "./src/conversationStore.js";
 import { createReadFileTool } from "./src/tools/readFile.js";
 import { createSearchTool } from "./src/tools/search.js";
 import { createEditFileTool } from "./src/tools/editFile.js";
-import { createRunCommandTool } from "./src/tools/runCommand.js";
 import { createCreateFileTool } from "./src/tools/createFile.js";
 import { createDeleteFileTool } from "./src/tools/deleteFile.js";
+import { createExecTools } from "./src/tools/exec.js";
 
 async function main() {
-  const args = process.argv.slice(2);
+  // Calls that change files, run programs or start a Writer wait for the user's approval, unless --no-approve or
+  // HARNESS_APPROVE=off (the evals) turns that off.
+  const approving = !process.argv.includes("--no-approve") && process.env.HARNESS_APPROVE !== "off";
+  const args = process.argv.slice(2).filter((arg) => arg !== "--no-approve");
   if (args.length !== 0 && (args.length !== 2 || args[0] !== "--resume")) {
-    throw new Error("Usage: runner [--resume <conversation-id>]");
+    throw new Error("Usage: runner [--resume <conversation-id>] [--no-approve]");
   }
   const modelPath = process.env.LLAMA_MODEL_PATH;
   if (!modelPath) throw new Error("Set LLAMA_MODEL_PATH");
@@ -39,12 +43,14 @@ async function main() {
     process.stderr.write(text);
   }
   console.log("Model diagnostics:", diagnosticsPath);
-  const tools = [createReadFileTool(workspace), createSearchTool(workspace),
-    createEditFileTool(workspace), createRunCommandTool(workspace),
+  const tools = [createReadFileTool(workspace), createSearchTool(workspace, true),
+    createEditFileTool(workspace), ...createExecTools(workspace).tools,
     createCreateFileTool(workspace), createDeleteFileTool(workspace)];
   const configuration = {
-    workspace, modelPath, generation: { temperature: 0.2, maxTokens: 2048 },
-    tools: [...tools.map(({ name, description, parameters }) => ({ name, description, parameters })), SUBAGENT_TOOL],
+    // HARNESS_SEED fixes the sampling seed, so an eval run can be repeated; unset, llama.cpp picks one.
+    workspace, modelPath, generation: { temperature: 0.2, maxTokens: 4096,
+      ...(process.env.HARNESS_SEED ? { seed: Number(process.env.HARNESS_SEED) } : {}) },
+    tools: [...[...tools, UPDATE_NOTES_TOOL].map(({ name, description, parameters }) => ({ name, description, parameters })), SUBAGENT_TOOL],
   };
   type Opened = Awaited<ReturnType<typeof ConversationStore.open>>;
 
@@ -52,10 +58,9 @@ async function main() {
     available: T[], descriptors: typeof configuration.tools,
   ): T[] {
     return descriptors.map((descriptor) => {
-      const tool = available.find((candidate) => candidate.name === descriptor.name);
-      if (!tool || JSON.stringify({ name: tool.name, description: tool.description, parameters: tool.parameters }) !== JSON.stringify(descriptor)) {
-        throw new Error("Saved tool is unavailable or changed: " + descriptor.name);
-      }
+      const tool = available.find((candidate) => JSON.stringify({ name: candidate.name,
+        description: candidate.description, parameters: candidate.parameters }) === JSON.stringify(descriptor));
+      if (!tool) throw new Error("Saved tool is unavailable or changed: " + descriptor.name);
       return tool;
     });
   }
@@ -65,28 +70,30 @@ async function main() {
       ...configuration,
       tools: (await ConversationStore.inspect(workspace, selection.conversationId)).header.configuration.tools,
     };
-    selectTools([...tools, SUBAGENT_TOOL], selected.tools);
+    selectTools([...tools, UPDATE_NOTES_TOOL, SUBAGENT_TOOL], selected.tools);
     return ConversationStore.open(selection, selected);
   }
 
   function owner(opened: Opened) {
     const toolRoot = opened.store.workingDirectory;
     const provider = new SidecarProvider(opened.configuration.modelPath, undefined, undefined, diagnostics);
-    const available = [createReadFileTool(toolRoot), createSearchTool(toolRoot),
-      createEditFileTool(toolRoot), createRunCommandTool(toolRoot, opened.store.header.v === 2),
-      createCreateFileTool(toolRoot), createDeleteFileTool(toolRoot)];
-    const ownerTools = selectTools([...available,
-      createSubagentTool(provider, opened.configuration.generation, available)], opened.configuration.tools);
-    const defaultPrompt = ownerTools.some((tool) => tool.name === SUBAGENT_TOOL.name) ? DELEGATING_SYSTEM_PROMPT : ownerTools.some((tool) => tool.name === "create_file") &&
-      ownerTools.some((tool) => tool.name === "delete_file") ? DEFAULT_SYSTEM_PROMPT : LEGACY_SYSTEM_PROMPT;
+    const programs = createExecTools(toolRoot);
+    const available = [createReadFileTool(toolRoot), createSearchTool(toolRoot, true), createEditFileTool(toolRoot),
+      ...programs.tools, createCreateFileTool(toolRoot), createDeleteFileTool(toolRoot), UPDATE_NOTES_TOOL];
+    // The saved tools must match today's exactly, so the saved prompt stays valid. Children get the same file
+    // tools (never update_notes).
+    const base = selectTools(available, opened.configuration.tools.filter((tool) => tool.name !== SUBAGENT_TOOL.name));
+    const ownerTools = selectTools([...base,
+      createSubagentTool(provider, opened.configuration.generation, base, toolRoot)], opened.configuration.tools);
     const memory = new ConversationMemory();
     for (const message of opened.messages) memory.add(message);
     diagnostics("\n[conversation] " + opened.store.conversationId + "\n");
     const agent = new Agent({ identity: { name: "main agent",
-      systemPrompt: opened.messages[0]?.content ?? defaultPrompt },
-      model: opened.configuration.generation, tools: ownerTools, memory }, provider);
-    return { ...opened, memory, provider, agent, tools: ownerTools, stopping: false, closed: false,
-      preparationFailure: undefined as unknown };
+      systemPrompt: opened.messages[0]?.content ?? SYSTEM_PROMPT },
+      model: opened.configuration.generation, tools: ownerTools, memory, compaction: opened.compaction,
+      workspace: toolRoot, programs: programs.list, approve: approving ? ask : undefined }, provider, diagnostics);
+    return { ...opened, memory, provider, agent, tools: ownerTools, programs, stopping: false, closed: false,
+      preparationFailure: undefined as unknown, preparation: undefined as Promise<void> | undefined };
   }
   type Owner = ReturnType<typeof owner>;
 
@@ -94,6 +101,7 @@ async function main() {
     if (current.closed) return;
     current.stopping = true;
     current.closed = true;
+    current.programs.stopAll(); // exec programs end with their conversation.
     try { await current.provider.shutdown(); } finally { await current.store.close(); }
   }
 
@@ -111,10 +119,38 @@ async function main() {
   let active = await start(await openConversation(
     args.length ? { mode: "resume", conversationId: args[1]! } : { mode: "create" }));
   let input: ReturnType<typeof createInterface> | undefined;
+  let lines: AsyncIterator<string> | undefined; // The terminal's lines, read by the task loop and by ask.
+  // Asks the user about one call: a approves it, e and a JSON object runs it with those arguments, r and an
+  // optional reason rejects it.
+  async function ask(request: { name: string; args: Record<string, unknown> }): Promise<ApprovalDecision> {
+    console.log("Approval needed:", request.name, JSON.stringify(request.args));
+    for (;;) {
+      console.log("a = approve, e {json} = run with these arguments instead, r [reason] = reject");
+      const next = await lines?.next();
+      if (!next || next.done) return { type: "reject", message: "The terminal closed before the user answered." };
+      const answer = next.value.trim();
+      if (answer === "a") return { type: "approve" };
+      if (answer === "r" || answer.startsWith("r ")) {
+        return { type: "reject", message: "The user rejected this call" + (answer.length > 2 ? ": " + answer.slice(2).trim() : ".") };
+      }
+      if (answer.startsWith("e ")) {
+        try {
+          const edited: unknown = JSON.parse(answer.slice(2));
+          if (edited && typeof edited === "object" && !Array.isArray(edited)) {
+            return { type: "edit", edited_action: { name: request.name, args: edited as Record<string, unknown> } };
+          }
+        } catch { /* Asked again below. */ }
+        console.log("The edited arguments must be one JSON object.");
+      }
+    }
+  }
   function prepare(current: Owner) {
     if (!current.messages.length) return;
     console.log("Preparing context… You can type your next message.");
-    void current.provider.prepare({ messages: current.memory.messages(), tools: current.tools }).catch((error: unknown) => {
+    const messages = current.agent.view();
+    current.preparation = current.provider.prepare({ messages, tools: current.tools }).then((result) => {
+      current.agent.measure(result.prompt_tokens, messages.length);
+    }, (error: unknown) => {
       if (current.stopping) return;
       current.preparationFailure = error;
       current.stopping = true;
@@ -127,6 +163,21 @@ async function main() {
     return current.store.header.label ??
       (current.store.conversationId === current.store.rootConversationId ? "main" : current.store.conversationId.slice(0, 8));
   }
+  // A saved conversation by name, full UUID, or main (the first conversation of the active family).
+  async function findConversation(name: string): Promise<string> {
+    const rows = await ConversationStore.list(workspace);
+    const id = name === "main" ? active.store.rootConversationId :
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(name) ? name : undefined;
+    if (id !== undefined) {
+      if (!rows.some((row) => row.conversationId === id)) throw new Error("No saved conversation " + (name === "main" ? "main, " : "") + id);
+      return id;
+    }
+    const matches = rows.filter((row) => !row.unavailable && row.header?.label === name);
+    if (matches.length !== 1) throw new Error(matches.length ?
+      "Ambiguous name; use a UUID: " + matches.map((row) => row.conversationId).join(", ") : "No saved conversation named " + name);
+    return matches[0]!.conversationId;
+  }
+  const storage = (bytes: number) => bytes < 1e6 ? Math.ceil(bytes / 1e3) + " KB" : (bytes / 1e6).toFixed(1) + " MB";
   function prompt() {
     // Estimated next prompt / prompt limit (context minus the output allowance, plus one).
     const limit = CONTEXT_TOKENS - active.configuration.generation.maxTokens + 1;
@@ -136,16 +187,15 @@ async function main() {
   }
   function showActive() {
     console.log("Conversation:", label(active), active.store.conversationId);
-    const coding = active.store.header.v === 2;
-    console.log(coding ? "Coding workspace:" : "Legacy shared workspace:", active.store.workingDirectory);
-    const testFile = coding ? "AGENT_TEST.md" : "sessions/" + active.store.conversationId + "/AGENT_TEST.md";
-    if (existsSync(resolve(active.store.workingDirectory, testFile))) console.log("Test file:", testFile);
+    console.log("Coding workspace:", active.store.workingDirectory);
+    if (existsSync(resolve(active.store.workingDirectory, "AGENT_TEST.md"))) console.log("Test file: AGENT_TEST.md");
   }
   function help() {
-    console.log("/checkpoints | /show N | /rewind N | /fork N NAME | /conversations | /switch NAME_OR_UUID");
+    console.log("/checkpoints | /show N | /rewind N | /fork N NAME | /conversations | /switch NAME_OR_UUID | /delete NAME_OR_UUID");
+    console.log("/ps | /attach ID | /stop ID: programs the agent started with exec. While attached, your lines go to the program until /detach or Ctrl-C.");
     console.log("Transitions accept --discard-unsaved. Names use lowercase letters/digits/hyphens/underscores (1–64), excluding main/UUIDs.");
     console.log("Select unnamed conversations by the full UUID shown beside their short display label.");
-    console.log("Use // to send a prompt beginning /. c and Enter exits. Coding rewind restores this workspace; fork creates an independent workspace. #0 is the initial state. Legacy conversations change history only.");
+    console.log("Use // to send a prompt beginning /. c and Enter exits. Rewind restores this workspace; fork creates an independent workspace. #0 is the initial state.");
   }
 
   async function transition(selection: Parameters<typeof ConversationStore.open>[0], discard: boolean) {
@@ -158,7 +208,7 @@ async function main() {
     }
     // Acquire/validate the target before closing the original. No target inference starts yet.
     const target = await openConversation(selection);
-    if ((target.messages.length ? target.messages[0]?.role !== "system" : target.store.header.v !== 2) || active.stopping) {
+    if ((target.messages.length && target.messages[0]?.role !== "system") || active.stopping) {
       if (active.stopping) console.log(selection.mode === "branch" ?
         "Created " + target.store.conversationId + ", but did not switch because preparation failed." :
         "Did not switch to " + target.store.conversationId + " because preparation failed.");
@@ -183,20 +233,18 @@ async function main() {
   }
 
   async function rewind(ordinal: number, discard: boolean) {
-    if (active.store.header.v === 1) {
-      await transition({ mode: "branch", conversationId: active.store.conversationId, checkpointOrdinal: ordinal }, discard);
-      return;
-    }
     if (!discard && active.store.hasUnsavedMessages(active.memory.messages())) {
       throw new Error("Unsaved attempts would be dropped. Add --discard-unsaved to discard their messages; current files will be captured before rewind.");
     }
-    await ConversationStore.inspect(workspace, active.store.conversationId, ordinal);
+    const view = await ConversationStore.inspect(workspace, active.store.conversationId, ordinal);
+    if (!view.checkpoint.tree) throw new Error("Checkpoint #" + ordinal + " has no file snapshot; rewind to another checkpoint.");
     const store = active.store;
     active.stopping = true;
+    active.programs.stopAll(); // The files under them are about to be restored.
     try {
       await active.provider.shutdown(); // Keep the store and its writer lock throughout restoration.
-      const messages = await store.rewind(ordinal);
-      active = await start({ store, messages, configuration: store.header.configuration });
+      const restored = await store.rewind(ordinal);
+      active = await start({ store, ...restored, configuration: store.header.configuration });
     } catch (error) {
       await close(active);
       throw error;
@@ -206,14 +254,31 @@ async function main() {
     prepare(active);
   }
 
+  let attached: string | undefined; // While the user is attached to a program, typed lines go to it.
+  function detach(text: string) {
+    active.programs.detach();
+    attached = undefined;
+    console.log(text);
+    prompt();
+  }
+
   try {
     input = createInterface({ input: process.stdin, output: process.stdout });
+    // Ctrl-C detaches from a program; otherwise it closes the input, as readline does without a listener.
+    input.on("SIGINT", () => attached ? detach("Detached from " + attached + "; it keeps running.") : input?.close());
     prepare(active);
     showActive();
     console.log("Enter a task or /help. Type c and press Enter to exit.");
     prompt();
-    for await (const line of input) {
+    lines = input[Symbol.asyncIterator]();
+    for (let next = await lines.next(); !next.done; next = await lines.next()) {
+      const line = next.value;
       if (active.stopping) break;
+      if (attached) {
+        if (line.trim() === "/detach") detach("Detached from " + attached + "; it keeps running.");
+        else { const problem = active.programs.send(line); if (problem) console.log(problem); }
+        continue;
+      }
       let task = line.trim();
       if (task === "c") break;
       if (!task) { prompt(); continue; }
@@ -234,8 +299,10 @@ async function main() {
             for (const row of await ConversationStore.list(workspace)) {
               const label = row.header?.label ?? (row.conversationId === active.store.rootConversationId ? "main" : row.conversationId.slice(0, 8));
               console.log(label, row.conversationId, row.unavailable ? "unavailable: " + row.unavailable : row.checkpoints + " checkpoints",
+                storage(await diskUsage(resolve(workspace, "sessions", row.conversationId))),
                 row.conversationId === active.store.conversationId ? "(active)" : "");
             }
+            console.log("snapshots.git, shared by all conversations:", storage(await diskUsage(resolve(workspace, "snapshots.git"))));
           } else if (command === "/checkpoints" && !parts.length) {
             const view = await ConversationStore.inspect(workspace, active.store.conversationId);
             if (view.header.origin) {
@@ -275,16 +342,33 @@ async function main() {
               await transition({ mode: "branch", conversationId: active.store.conversationId,
                 checkpointOrdinal: ordinal, ...(command === "/fork" ? { label: parts[1]! } : {}) }, discard);
             }
+          } else if (command === "/ps" && !parts.length) {
+            const rows = active.programs.list();
+            for (const row of rows) console.log(row.process_id, row.state, row.seconds + " s:", row.command, "(cwd: " + row.cwd + ")");
+            if (!rows.length) console.log("No programs.");
+          } else if (command === "/attach" && parts.length === 1) {
+            const { recent, end } = active.programs.attach(parts[0]!, detach);
+            if (!end) console.log("Attached to " + parts[0] + ". Your lines go to it; /detach or Ctrl-C returns here.");
+            process.stdout.write(recent);
+            if (end) console.log(end);
+            else { attached = parts[0]; input.setPrompt(""); }
+          } else if (command === "/stop" && parts.length === 1) {
+            console.log(await active.programs.stop(parts[0]!));
           } else if (command === "/switch" && parts.length === 1) {
-            const name = parts[0]!;
-            let id = name === "main" ? active.store.rootConversationId : name;
-            if (name !== "main" && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(name)) {
-              const matches = (await ConversationStore.list(workspace)).filter((row) => !row.unavailable && row.header?.label === name);
-              if (matches.length !== 1) throw new Error(matches.length ?
-                "Ambiguous name; use a UUID: " + matches.map((row) => row.conversationId).join(", ") : "No saved conversation named " + name);
-              id = matches[0]!.conversationId;
+            await transition({ mode: "resume", conversationId: await findConversation(parts[0]!) }, discard);
+          } else if (command === "/delete" && (parts.length === 1 || (parts.length === 2 && parts[1] === "--confirm"))) {
+            const id = await findConversation(parts[0]!);
+            if (id === active.store.conversationId) throw new Error("This conversation is active; switch to another one before deleting it.");
+            const header = (await ConversationStore.list(workspace)).find((row) => row.conversationId === id)?.header;
+            const name = (header?.label ?? (id === active.store.rootConversationId ? "main" : id.slice(0, 8))) + " " + id;
+            const bytes = await diskUsage(resolve(workspace, "sessions", id));
+            if (parts.length === 1) {
+              console.log("This permanently deletes " + name + ": its history, checkpoints and workspace, about " + storage(bytes) +
+                ". Enter /delete " + parts[0] + " --confirm to proceed.");
+            } else {
+              await ConversationStore.delete(workspace, id);
+              console.log("Deleted " + name + ", about " + storage(bytes) + ". Snapshot objects it shared stay in snapshots.git.");
             }
-            await transition({ mode: "resume", conversationId: id }, discard);
           } else {
             throw new Error("Unknown command or usage. Enter /help.");
           }
@@ -294,10 +378,11 @@ async function main() {
         }
       }
       if (line.trim().startsWith("/") && !line.trim().startsWith("//")) {
-        if (!active.stopping) prompt();
+        if (!active.stopping && !attached) prompt();
         continue;
       }
       let response;
+      await active.preparation; // The exact prepared count keeps the compaction check accurate.
       try { response = await active.agent.run(task); } catch (error) {
         if (active.preparationFailure !== undefined && error instanceof Error &&
             error.name === "ModelProviderError" && error.cause === active.preparationFailure) break;
@@ -305,13 +390,10 @@ async function main() {
         console.log("Task stopped:", error.message);
       }
       const conclusion = response?.conclusion ?? "stopped";
-      console.log("Conclusion:", conclusion);
-      if (active.store.header.v === 2 || conclusion === "success") {
-        try { console.log("Saved checkpoint:", await active.store.checkpoint(active.memory.messages())); }
-        catch (error) { throw new Error("Turn completed, but checkpoint save failed. Stopping before another task.", { cause: error }); }
-      } else {
-        console.log("No checkpoint saved for this attempt.");
-      }
+      console.log("Conclusion:", conclusion === "success" && active.agent.unresolved ?
+        "answered, but the harness checks above still report problems" : conclusion);
+      try { console.log("Saved checkpoint:", await active.store.checkpoint(active.memory.messages(), active.agent.compaction)); }
+      catch (error) { throw new Error("Turn completed, but checkpoint save failed. Stopping before another task.", { cause: error }); }
       prompt();
     }
   } finally {

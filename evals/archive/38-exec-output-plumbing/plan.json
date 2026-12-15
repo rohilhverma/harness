@@ -1,0 +1,27 @@
+{
+  "name": "38-exec-output-plumbing",
+  "description": "cat a file whose output exceeds the inline cap; count token occurrences via the saved full_output file.",
+  "steps": [
+    {
+      "type": "task",
+      "label": "cat, then count from full_output",
+      "timeout": 1500,
+      "line": "Use exec to run: cat data/big.log. Its output exceeds what exec shows inline, so a full_output file under the workspace's .harness/outputs folder is named in the result. Read that full output file with read_file as the result instructs, count how many lines contain the token quark, and create analysis/tally.md whose only line is 'quark: N', with N the number you counted.",
+      "verify": [
+        {
+          "kind": "fileContains",
+          "path": "analysis/tally.md",
+          "needles": [
+            "quark: 40"
+          ]
+        },
+        {
+          "kind": "transcriptCount",
+          "regex": "full_output",
+          "min": 1,
+          "soft": true
+        }
+      ]
+    }
+  ]
+}

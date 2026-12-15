@@ -1,0 +1,30 @@
+{
+  "name": "01-todo-app",
+  "description": "To-do page with its logic in todo.js; a hidden Node script checks add, toggle, delete and saving.",
+  "steps": [
+    {
+      "type": "task",
+      "label": "build todo app",
+      "timeout": 1500,
+      "line": "Build a to-do app as two files. todo.js holds the logic: a function createTodoList(storage) that returns an object with add(text), toggle(index), remove(index) and items(), where index is the 0-based position and items() returns an array of {text, done}. It loads the list from storage.getItem(\"todos\") when created and saves it with storage.setItem(\"todos\", JSON string) after every change. End todo.js with: if (typeof module !== \"undefined\") module.exports = { createTodoList }; index.html loads todo.js and uses createTodoList(localStorage) for the page: a text input with an Add button, and for each item a checkbox that toggles it (strikethrough when done) and a Delete button. Plain HTML, CSS and JavaScript, no libraries.",
+      "verify": [
+        {
+          "kind": "command",
+          "label": "todo.js behavior",
+          "args": [
+            "node",
+            "{hidden}/check-todo.js"
+          ]
+        },
+        {
+          "kind": "fileContains",
+          "path": "index.html",
+          "needles": [
+            "todo.js",
+            "createTodoList"
+          ]
+        }
+      ]
+    }
+  ]
+}

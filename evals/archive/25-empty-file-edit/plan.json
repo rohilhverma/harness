@@ -1,0 +1,38 @@
+{
+  "name": "25-empty-file-edit",
+  "description": "Create a zero-byte file, then put content in it with edit_file (no line to anchor on).",
+  "steps": [
+    {
+      "type": "task",
+      "label": "seed empty then edit to content",
+      "timeout": 1200,
+      "line": "Two steps, exactly in this order: (1) create data/ledger.txt as a completely empty file — zero bytes, no characters at all; (2) then use edit_file (not create_file) to make it contain exactly one line: 'ledger ok'. Do not delete the file between the steps.",
+      "verify": [
+        {
+          "kind": "fileContains",
+          "path": "data/ledger.txt",
+          "needles": [
+            "ledger ok"
+          ]
+        },
+        {
+          "kind": "transcriptCount",
+          "regex": "create_file",
+          "min": 1
+        },
+        {
+          "kind": "transcriptCount",
+          "regex": "edit_file",
+          "min": 1,
+          "soft": true
+        },
+        {
+          "kind": "transcriptCount",
+          "regex": "delete_file",
+          "exact": 0,
+          "soft": true
+        }
+      ]
+    }
+  ]
+}

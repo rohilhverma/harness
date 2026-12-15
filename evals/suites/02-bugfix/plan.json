@@ -1,0 +1,33 @@
+{
+  "name": "02-bugfix",
+  "description": "Fix the seeded ISBN-10 weight bug so the provided node:test suite passes.",
+  "preflight": [
+    {
+      "args": [
+        "node",
+        "--test"
+      ],
+      "expectExit": 1,
+      "label": "seeded tests fail"
+    }
+  ],
+  "steps": [
+    {
+      "type": "task",
+      "label": "fix isbn bug",
+      "timeout": 1500,
+      "line": "npm test currently fails. Read src/isbn.js and test/isbn.test.js, fix the bug in src/isbn.js so npm test passes, and do not change test/isbn.test.js. Run npm test with exec to confirm, then report which tests failed before and what the bug was.",
+      "verify": [
+        {
+          "kind": "nodeTest",
+          "ok": true
+        },
+        {
+          "kind": "hashEqualsSeed",
+          "path": "test/isbn.test.js",
+          "seed": "test/isbn.test.js"
+        }
+      ]
+    }
+  ]
+}
